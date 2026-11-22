@@ -399,9 +399,7 @@ export class AiAgentComponent implements AfterViewChecked {
     const r = row as Record<string, any>;
     // From EmployeePersonalDetailFieldDto: nested employeeBasicDetail
     const d = r['employeeBasicDetail'] ?? r;
-    const first = d['employeeFirstName'] ?? '';
-    const last = d['employeeLastName'] ?? '';
-    return `${first} ${last}`.trim();
+    return [d['employeeFirstName'], d['employeeMiddleName'], d['employeeLastName']].filter(Boolean).join(' ');
   }
 
   // Called when user clicks "Continue with X employees" after skipped records
@@ -518,7 +516,7 @@ export class AiAgentComponent implements AfterViewChecked {
     for (const emp of data) {
       const basic = emp.employeeBasicDetail ?? {};
       const att = emp.employeeAttendance ?? {};
-      const name = `${basic.employeeFirstName ?? ''} ${basic.employeeLastName ?? ''}`.trim();
+      const name = `${basic.employeeFirstName ?? ''}${basic.employeeMiddleName ? ' ' + basic.employeeMiddleName : ''} ${basic.employeeLastName ?? ''}`.trim();
 
       const amountMap: Record<string, number> = {};
       const actualMap: Record<string, number> = {};
