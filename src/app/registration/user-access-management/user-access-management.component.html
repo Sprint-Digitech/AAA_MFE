@@ -52,6 +52,14 @@
         <span class="table-section-title">Employee Roles</span>
         <span class="record-count">/ Total: {{ empDataArray.length }}</span>
       </div>
+      <div class="uam-bulk-actions">
+      <button class="btn-bulk-reset"
+        [disabled]="selectedRows.length === 0 || sendingWelcome"
+        title="New temporary password + full guide (app links, iPhone steps, features)"
+        (click)="bulkSendWelcomeEmail()">
+        <mat-icon>mark_email_read</mat-icon>
+        {{ sendingWelcome ? 'Sending…' : 'Send Welcome Email' }}
+      </button>
       <button class="btn-bulk-reset"
         [disabled]="selectedRows.length === 0"
         (click)="bulkResetPassword()">
@@ -59,6 +67,7 @@
         Reset Password
         <span class="selection-badge" *ngIf="selectedRows.length > 0">({{ selectedRows.length }} selected)</span>
       </button>
+      </div>
     </div>
 
     <!-- Page size selector -->

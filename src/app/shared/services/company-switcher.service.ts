@@ -1,10 +1,12 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 
 export interface ActiveCompany {
   hrmsCompanyId: string;
   companyName: string;
   companyCode?: string;
+  /** Company logo (URL or base64) for the header; for "All Companies" the first company's. */
+  companyLogo?: string | null;
   hrmsGroupId: string;
   groupName: string;
   branches: { hrmsbranchId: string; branchName: string; branchCode?: string }[];
@@ -28,6 +30,17 @@ export class CompanySwitcherService {
     return this._active$.value;
   }
 
+  /**
+   * Fired (by CompanyChangeInterceptor) after a successful save to the company / branch /
+   * role-assignment APIs, so the header switcher re-reads its list instead of keeping the
+   * one loaded at login (a newly added company or branch otherwise needed a page reload).
+   */
+  private _companiesChanged$ = new Subject<void>();
+  readonly companiesChanged$ = this._companiesChanged$.asObservable();
+  notifyCompaniesChanged(): void {
+    this._companiesChanged$.next();
+  }
+
   switchTo(company: ActiveCompany): void {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(company));
     this._active$.next(company);
@@ -42,6 +55,20 @@ export class CompanySwitcherService {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     this._active$.next(updated);
     this._broadcast(updated);
+  }
+
+  /**
+   * Refresh display-only fields (name, logo, group name) of the active company from freshly
+   * loaded data, without broadcasting: the data scope (company/branches) is unchanged, so the
+   * other frames don't need to reload anything.
+   */
+  refreshBranding(patch: Pick<ActiveCompany, 'companyName' | 'companyLogo' | 'groupName'>): void {
+    const current = this.active;
+    if (!current) return;
+    if (current.companyName === patch.companyName && current.companyLogo === patch.companyLogo && current.groupName === patch.groupName) return;
+    const updated: ActiveCompany = { ...current, ...patch };
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    this._active$.next(updated);
   }
 
   clear(): void {

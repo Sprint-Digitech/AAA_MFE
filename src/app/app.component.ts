@@ -17,7 +17,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AiAgentComponent } from './ai-agent/ai-agent.component';
 import { CompanySwitcherComponent } from './shared/components/company-switcher/company-switcher.component';
-import { CompanySwitcherService } from './shared/services/company-switcher.service';
+import { CompanySwitcherService, ActiveCompany } from './shared/services/company-switcher.service';
 import { RepositoryService } from './shared/services/repository.service';
 import { NotificationBellComponent } from './shared/components/notification-bell/notification-bell.component';
 import { ChatIconComponent, ChatWidgetConfig, EmployeeContact } from '@fovestta2/chat-widget-fovestta';
@@ -70,6 +70,12 @@ const NAV_DASHBOARDS: NavLink[] = [
 })
 export class AppComponent implements OnInit, OnDestroy {
   private menuSub?: Subscription;
+  private activeCompanySub?: Subscription;
+  // Set once the company switcher has an active company: from then on the header name / logo
+  // follow the selection, and the tenant-level fallbacks (GetCompany's first company, the
+  // user's own company) no longer overwrite them.
+  private brandNameFromSwitcher = false;
+  private brandLogoFromSwitcher = false;
   title = 'login';
   isLoginPage = true;
   isExpanded = true;
@@ -301,6 +307,7 @@ export class AppComponent implements OnInit, OnDestroy {
     // Restore cached logo immediately so there's no flash on page refresh
     const cachedLogo = sessionStorage.getItem('companyLogo');
     if (cachedLogo) { this.companies = cachedLogo; }
+    this.activeCompanySub = this.companySwitcherService.active$.subscribe(a => this.applyActiveCompanyBranding(a));
     this.getCompanies();
 
     // Subscribe to menu data so sidebar updates whenever menus change
@@ -326,6 +333,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.menuSub?.unsubscribe();
+    this.activeCompanySub?.unsubscribe();
   }
 
 
@@ -485,7 +493,29 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  // The chat service isn't deployed on every server. Probe it once per browser session: if it
+  // isn't there (IIS 404 / unreachable), skip the widget entirely - otherwise it polled a missing
+  // endpoint every minute and downloaded the full employee list on every load for nothing.
+  // A deployed service answers 400 (no employeeId) or 401, never 404, for this probe.
   private initChatWidget(): void {
+    const cacheKey = 'fv_chat_available';
+    const cached = sessionStorage.getItem(cacheKey);
+    if (cached === '0') return;
+    if (cached === '1') { this.startChatWidget(); return; }
+    const base = this.environmentUrlService.chatUrlAddress;
+    if (!base) { sessionStorage.setItem(cacheKey, '0'); return; }
+    this.http.get(`${base}/api/Chat/GetMyConversations`, { observe: 'response' }).subscribe({
+      next: () => { sessionStorage.setItem(cacheKey, '1'); this.startChatWidget(); },
+      error: (err) => {
+        const status = err?.status ?? 0;
+        const available = status !== 0 && status !== 404 && status !== 502 && status !== 503;
+        sessionStorage.setItem(cacheKey, available ? '1' : '0');
+        if (available) this.startChatWidget();
+      },
+    });
+  }
+
+  private startChatWidget(): void {
     this.chatConfig = {
       chatBaseUrl: this.environmentUrlService.chatUrlAddress,
       getAccessToken: () => this.secureTokenStorageService.getToken(),
@@ -712,7 +742,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private syncCompanyBrandingFromUser(userData: any | null | undefined): void {
-    if (!userData || typeof userData !== 'object') {
+    if (!userData || typeof userData !== 'object' || this.brandNameFromSwitcher) {
       return;
     }
 
@@ -905,6 +935,8 @@ export class AppComponent implements OnInit, OnDestroy {
     // for every logged-in user, admin or not - reverted to it.
     this.CompanyData.getCompany('api/company-branch/GetCompany').subscribe({
       next: (data: any) => {
+        // Fallback only, for users without a company switcher selection (no role assignment).
+        if (this.brandNameFromSwitcher && this.brandLogoFromSwitcher) return;
         const companyRecord = Array.isArray(data)
           ? data.find((item: any) => item?.companyName || item?.CompanyName || item?.companylogo || item?.CompanyLogo)
           : null;
@@ -925,6 +957,53 @@ export class AppComponent implements OnInit, OnDestroy {
       }
     });
   };
+
+  /**
+   * Header name + logo follow the company switcher: a single company shows its own name and
+   * logo; "All Companies" shows the group name with the first company's logo. A company with no
+   * logo shows the default Fovestta logo rather than another company's.
+   */
+  private lastScopeKey: string | null = null;
+
+  /**
+   * After a company / branch switch, re-create the current screen if it is one of the shell's
+   * own (Insights, Report Hub, Company pages...) so it reloads its data for the new scope.
+   * Screens hosted in an MFE iframe are skipped: each MFE reloads itself on COMPANY_SWITCHED.
+   */
+  private reloadShellScreenForScope(active: ActiveCompany): void {
+    const key = `${active.hrmsCompanyId}|${active.selectedBranchId ?? ''}`;
+    const previous = this.lastScopeKey;
+    this.lastScopeKey = key;
+    if (previous === null || previous === key || window !== window.parent) return;
+
+    let leaf = this.router.routerState.snapshot.root;
+    while (leaf.firstChild) leaf = leaf.firstChild;
+    if (leaf.data?.['mfeUrl']) return;
+    const url = this.router.url;
+    if (!url || url === '/' || url.startsWith('/login')) return;
+    this.router.navigateByUrl('/__scope-reload', { skipLocationChange: true })
+      .then(() => this.router.navigateByUrl(url));
+  }
+
+  private applyActiveCompanyBranding(active: ActiveCompany | null): void {
+    if (!active) return;
+    this.reloadShellScreenForScope(active);
+    const all = active.hrmsCompanyId === '';
+    const name = all ? (active.groupName || 'All Companies') : active.companyName;
+    if (name) {
+      this.companyName = name;
+      this.brandNameFromSwitcher = true;
+    }
+    // undefined = a selection saved before logos were carried in it; leave the current logo
+    // until the switcher refreshes it from the company list.
+    if (active.companyLogo !== undefined) {
+      this.companies = this.resolveCompanyLogo(active.companyLogo);
+      this.brandLogoFromSwitcher = true;
+      if (this.companies) sessionStorage.setItem('companyLogo', this.companies);
+      else sessionStorage.removeItem('companyLogo');
+    }
+    this.cdr.markForCheck();
+  }
 
   private resolveCompanyLogo(logo: string | null | undefined): string {
     if (!logo || typeof logo !== 'string') {

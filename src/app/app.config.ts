@@ -16,6 +16,7 @@ import { LoaderInterceptor } from './loader/loader.interceptor';
 import { TokenRefreshInterceptor } from './_helpers/token-refresh.interceptor';
 import { JwtInterceptor } from './_helpers/jwt-interceptor.interceptor';
 import { TimeoutInterceptor } from './_helpers/timeout.interceptor';
+import { CompanyChangeInterceptor } from './_helpers/company-change.interceptor';
 import { SOCIAL_AUTH_CONFIG, SocialAuthServiceConfig } from '@abacritt/angularx-social-login';
 import {
   GoogleLoginProvider,
@@ -77,6 +78,12 @@ export const appConfig: ApplicationConfig = {
     {
       provide: HTTP_INTERCEPTORS,
       useClass: TimeoutInterceptor,
+      multi: true,
+    },
+    {
+      // Company/branch/role saves refresh the header company switcher immediately.
+      provide: HTTP_INTERCEPTORS,
+      useClass: CompanyChangeInterceptor,
       multi: true,
     },
     {

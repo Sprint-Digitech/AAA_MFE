@@ -394,6 +394,50 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
     return this.selectedRows.some(r => r.employeeId === row.employeeId);
   }
 
+  // ── Welcome email (company go-live) ───────────────────────────────────────
+  // New temporary password + full guide: web link, Play Store, iPhone "reply with Apple ID",
+  // first steps and features (Auth API BulkSendWelcomeEmail).
+  sendingWelcome = false;
+
+  bulkSendWelcomeEmail(): void {
+    const emails = this.selectedRows.map(r => r.email).filter(e => e && e !== 'N/A');
+    if (!emails.length) {
+      this.notif.showError('Select employees with a valid email address first.');
+      return;
+    }
+    const skipped = this.selectedRows.length - emails.length;
+    if (!confirm(
+      `Send the welcome email to ${emails.length} employee(s)?\n\n` +
+      `Each one gets a NEW temporary password - any password they use today will stop working.` +
+      (skipped > 0 ? `\n\n${skipped} selected employee(s) have no email and will be skipped.` : ''))) return;
+
+    let companyName = '';
+    try {
+      const active = JSON.parse(localStorage.getItem('activeCompany') || 'null');
+      companyName = active?.companyName || active?.groupName || '';
+    } catch { companyName = ''; }
+
+    this.sendingWelcome = true;
+    this.http.post<{ message: string }>(`${this.accountSvc.environment.urlAddress}/api/Account/BulkSendWelcomeEmail`, { emails, companyName }).subscribe({
+      next: (res) => {
+        this.sendingWelcome = false;
+        const now = new Date().toISOString();
+        emails.forEach(email => {
+          const row = this.empOriginalData.find(r => r.email === email);
+          if (row) { row.lastEmailSentAt = now; row.lastEmailSentDisplay = this.formatDate(now); }
+        });
+        this.selectedRows = [];
+        this.notif.showSuccess(res?.message || `Welcome email is being sent to ${emails.length} employee(s).`);
+        this.cdr.detectChanges();
+      },
+      error: (e) => {
+        this.sendingWelcome = false;
+        this.notif.showError(e?.error?.message || 'Failed to send the welcome email.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
   // ── Bulk Reset Password ────────────────────────────────────────────────────
   bulkResetPassword(): void {
     if (!this.selectedRows.length) {

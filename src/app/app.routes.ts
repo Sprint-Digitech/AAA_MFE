@@ -4,6 +4,9 @@ import { authGuard } from './shared/guards/auth.guard';
 import { environment } from './_helpers/environment';
 
 export const routes: Routes = [
+    // Empty hop used to re-create the current shell screen after a company / branch switch
+    // (see AppComponent.reloadShellScreenForScope) so it reloads its data for the new scope.
+    { path: '__scope-reload', children: [] },
     {
         path: '',
         canActivate: [productLoginGuard],
