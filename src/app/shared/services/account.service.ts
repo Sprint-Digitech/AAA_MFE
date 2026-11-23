@@ -725,22 +725,25 @@ export class AccountService {
     return sortedMenus;
   }
 
-  logout() {
-    // Log logout event
+  /**
+   * Drops everything that says "signed in": storage, secure token store and the in-memory user/menus.
+   * The header's Sign out (AppComponent.logout) used to clear storage only, so userValue still held the
+   * old user; the login page saw it, sent the browser straight back to the Salary Dashboard and left an
+   * empty shell (no menus, "?" avatar) instead of the login screen.
+   */
+  clearSession() {
     this.auditLogger.logLogout();
-
-    // Clear secure token storage
     this.secureTokenStorage.clearAll();
-
     sessionStorage.clear();
-    // localStorage.clear();
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('tenantSchema');
     localStorage.removeItem('token');
     this.clearMenus();
     this.clearUser();
     this.loginSubject$.next(null);
+    this.companySubject.next(null);
+  }
+
+  logout() {
+    this.clearSession();
 
     // Ensure Shell knows we logged out
     if (window !== window.parent) {

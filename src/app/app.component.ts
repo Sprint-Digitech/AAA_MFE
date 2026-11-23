@@ -671,7 +671,10 @@ export class AppComponent implements OnInit, OnDestroy {
     // Close the dropdown first
     this.showUserDropdown = false;
 
-    // Clear ALL storage
+    // Clear ALL storage + the in-memory session (AccountService.userValue). Without the latter the
+    // login page still saw the old user and bounced straight back to the Salary Dashboard as an empty shell.
+    this.accountService.clearSession();
+    this.companySwitcherService.clear();
     sessionStorage.clear();
     // TC-005: keep the Remember-me User ID across logout (like the theme below)
     const rememberedUserId = localStorage.getItem('fv_remember_user_id');
