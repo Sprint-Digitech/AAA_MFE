@@ -132,8 +132,10 @@ export class ErrorInterceptor implements HttpInterceptor {
           return throwError(() => error);
         } else if (error.status == 403) {
           // Only show 403 for critical resources
-          if (!shouldSkipError) {
-            const errorMessage = err?.Error?.Message || 'Forbidden Access';
+          // Silent observer accounts: every save is refused with code VIEW_ONLY - always say so.
+            const viewOnly = error?.error?.code === 'VIEW_ONLY';
+            if (!shouldSkipError || viewOnly) {
+              const errorMessage = viewOnly ? error.error.message : (err?.Error?.Message || 'Forbidden Access');
             this.notificationService.showError(errorMessage);
           }
           return throwError(() => error);
