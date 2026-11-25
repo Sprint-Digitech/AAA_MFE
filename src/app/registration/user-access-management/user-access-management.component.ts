@@ -32,6 +32,8 @@ interface EmployeeWithRoles {
   departmentName: string;
   designationName: string;
   branchName: string;
+  companyName?: string | null;
+  companyBranchId?: string | null;
   roles: string[];
   lastEmailSentAt?: string;
 }
@@ -73,6 +75,8 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   pageSize = 10;
 
   // Inline filter
+  filterCompany = '';
+  companyOptions: string[] = [];
   filterBranch = '';
   filterDept = '';
   filterDesig = '';
@@ -83,6 +87,7 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   // NemoReusableTbl columns
   empColumns = [
     { field: 'srNo', header: '#' },
+    { field: 'companyName', header: 'Company' },
     { field: 'branchName', header: 'Branch' },
     { field: 'employeeCode', header: 'Emp Code' },
     { field: 'employeeName', header: 'Emp Name' },
@@ -95,6 +100,7 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
 
   noRolesColumns = [
     { field: 'srNo', header: '#' },
+    { field: 'companyName', header: 'Company' },
     { field: 'branchName', header: 'Branch' },
     { field: 'employeeCode', header: 'Emp Code' },
     { field: 'employeeName', header: 'Emp Name' },
@@ -185,10 +191,21 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   hierarchy: HrmsGroupDto[] = [];
   departments: any[] = [];
 
+  // Companies that are in no group come back under the empty GUID: listed as companies, never
+  // offered (or saved) as a group.
+  private static readonly NO_GROUP = '00000000-0000-0000-0000-000000000000';
+
+  get realGroups(): HrmsGroupDto[] {
+    return this.hierarchy.filter(g => g.groupId && g.groupId !== UserAccessManagementComponent.NO_GROUP);
+  }
+
+  /** The chosen group's companies, or every company when no group is chosen (Group is optional -
+   *  Company / Branch used to stay hidden until a group was picked, so single-company tenants
+   *  with no group could never limit a role to a company or branch). */
   get availableCompanies(): HrmsCompanyDto[] {
     const gid = this.form.get('hrmsGroupId')?.value;
-    if (!gid) return [];
-    return this.hierarchy.find(g => g.groupId === gid)?.companies ?? [];
+    if (gid) return this.hierarchy.find(g => g.groupId === gid)?.companies ?? [];
+    return this.hierarchy.flatMap(g => g.companies || []);
   }
 
   get availableBranches(): HrmsBranchDto[] {
@@ -211,6 +228,17 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    // Clear a company/branch that no longer belongs to the chosen group/company.
+    this.form.get('hrmsGroupId')?.valueChanges.subscribe(() => {
+      const cid = this.form.get('hrmsCompanyId')?.value;
+      if (cid && !this.availableCompanies.some(c => c.companyId === cid))
+        this.form.patchValue({ hrmsCompanyId: '', hrmsBranchId: '' }, { emitEvent: false });
+    });
+    this.form.get('hrmsCompanyId')?.valueChanges.subscribe(() => {
+      const bid = this.form.get('hrmsBranchId')?.value;
+      if (bid && !this.availableBranches.some(b => b.branchId === bid))
+        this.form.patchValue({ hrmsBranchId: '' }, { emitEvent: false });
+    });
     this.loadReferenceData();
     this.loadEmployeesWithRoles();
     this.loadAvailableRoles();
@@ -289,6 +317,7 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   private mapEmployeeRow(emp: EmployeeWithRoles, index: number): any {
     return {
       srNo: (index + 1).toString().padStart(2, '0'),
+      companyName: emp.companyName || 'N/A',
       branchName: emp.branchName || 'N/A',
       employeeCode: emp.employeeCode || 'N/A',
       employeeName: emp.employeeName || 'N/A',
@@ -305,10 +334,23 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
 
   updateFilterOptions(): void {
     const all = [...this.empOriginalData, ...this.noRolesOriginalData];
-    this.branchOptions = [...new Set(all.map(r => r.branchName))].filter(v => v !== 'N/A').sort();
+    this.companyOptions = [...new Set(all.map(r => r.companyName))].filter(v => v !== 'N/A').sort();
+    this.refreshBranchOptions();
     this.deptOptions   = [...new Set(all.map(r => r.departmentName))].filter(v => v !== 'N/A').sort();
     this.designOptions = [...new Set(all.map(r => r.designationName))].filter(v => v !== 'N/A').sort();
     this.cdr.detectChanges();
+  }
+
+  /** Branch filter lists the chosen company's branches only. */
+  refreshBranchOptions(): void {
+    const all = [...this.empOriginalData, ...this.noRolesOriginalData]
+      .filter(r => !this.filterCompany || r.companyName === this.filterCompany);
+    this.branchOptions = [...new Set(all.map(r => r.branchName))].filter(v => v !== 'N/A').sort();
+    if (this.filterBranch && !this.branchOptions.includes(this.filterBranch)) this.filterBranch = '';
+  }
+
+  onCompanyFilterChange(): void {
+    this.refreshBranchOptions();
   }
 
   onSearch(): void {
@@ -316,18 +358,20 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   }
 
   applyFilters(): void {
+    const c = this.filterCompany;
     const b = this.filterBranch;
     const d = this.filterDept;
     const g = this.filterDesig;
     const term = this.searchTerm;
     const matches = (item: any): boolean => {
+      if (c && item.companyName !== c) return false;
       if (b && item.branchName !== b) return false;
       if (d && item.departmentName !== d) return false;
       if (g && item.designationName !== g) return false;
       if (term) {
         const hay = [
           item.employeeName, item.employeeCode, item.email,
-          item.branchName, item.departmentName, item.designationName,
+          item.companyName, item.branchName, item.departmentName, item.designationName,
           ...(item.roles || [])
         ].join(' ').toLowerCase();
         if (!hay.includes(term)) return false;
