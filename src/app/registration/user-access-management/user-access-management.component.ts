@@ -439,7 +439,7 @@ export class UserAccessManagementComponent implements OnInit, OnDestroy {
   }
 
   // ── Welcome email (company go-live) ───────────────────────────────────────
-  // New temporary password + full guide: web link, Play Store, iPhone "reply with Apple ID",
+  // New temporary password + full guide: web link, Google Play and App Store links,
   // first steps and features (Auth API BulkSendWelcomeEmail).
   sendingWelcome = false;
 

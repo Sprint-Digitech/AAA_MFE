@@ -100,6 +100,7 @@ export const routes: Routes = [
             { path: 'workspace', loadComponent: () => import('./registration/workspace/workspace.component').then(m => m.WorkspaceComponent) },
             { path: 'add-existing-company', loadComponent: () => import('./registration/add-existing-company/add-existing-company.component').then(m => m.AddExistingCompanyComponent) },
             { path: 'user-access-management', loadComponent: () => import('./registration/user-access-management/user-access-management.component').then(m => m.UserAccessManagementComponent) },
+            { path: 'email-settings', loadComponent: () => import('./registration/email-settings/email-settings.component').then(m => m.EmailSettingsComponent) },
             { path: 'single-sign-on', loadComponent: () => import('./registration/sso-settings/sso-settings.component').then(m => m.SsoSettingsComponent) },
             { path: 'admin-dashboard', loadComponent: () => import('./registration/admin-dashboard/admin-dashboard.component').then(m => m.AdminDashboardComponent) },
             // "Start Tracing" menu (Settings) points here; the screen is ALMS's live field-employee tracking.

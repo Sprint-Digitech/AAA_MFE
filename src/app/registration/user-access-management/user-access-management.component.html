@@ -62,7 +62,7 @@
       <div class="uam-bulk-actions">
       <button class="btn-bulk-reset"
         [disabled]="selectedRows.length === 0 || sendingWelcome"
-        title="New temporary password + full guide (app links, iPhone steps, features)"
+        title="New temporary password + full guide (web, Google Play and App Store links, first steps, features)"
         (click)="bulkSendWelcomeEmail()">
         <mat-icon>mark_email_read</mat-icon>
         {{ sendingWelcome ? 'Sending…' : 'Send Welcome Email' }}
