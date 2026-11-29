@@ -62,6 +62,15 @@ export const routes: Routes = [
             ),
     },
     {
+        // User-built reports (any fields from employee, attendance, salary, leave balance) - shell-native.
+        path: 'custom-reports',
+        canActivate: [authGuard],
+        loadComponent: () =>
+            import('./custom-reports/custom-reports.component').then(
+                (m) => m.CustomReportsComponent
+            ),
+    },
+    {
         // Combined salary + attendance + Progress Tracker dashboard (shell-native, no iframe)
         path: 'insights',
         canActivate: [authGuard],

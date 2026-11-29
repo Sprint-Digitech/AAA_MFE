@@ -675,6 +675,12 @@ export class BranchDetailsComponent implements OnInit {
   // The timezone is auto-derived server-side from the branch's address (country/state)
   // whenever the branch has no explicit override - see getBranchDateTimeSettings() below
   // for how that's surfaced, and onDateTimeFormSubmit() for how a save marks it custom.
+  /** Comp off step as a select value: '0.25' | '0.5' | '1' | '0' (any amount); missing = '0.5'. */
+  static compOffStepValue(v: any): string {
+    const n = Number(v);
+    return v === null || v === undefined || v === '' || ![0, 0.25, 0.5, 1].includes(n) ? '0.5' : String(n);
+  }
+
   static readonly TIMEZONE_OPTIONS = [
     { label: 'UTC (Coordinated Universal Time)', value: 'UTC' },
     { label: 'Asia/Kolkata (India, UTC+5:30)', value: 'Asia/Kolkata' },
@@ -1458,6 +1464,7 @@ export class BranchDetailsComponent implements OnInit {
       compOffWeekendHolidayMaxDays: compOffValues?.weekendHolidayMaxDays ?? '',
       compOffCoverLeavesAndHalfDays: compOffValues?.coverLeavesAndHalfDays ?? false,
       compOffAutoAdjustUnpaid: compOffValues?.autoAdjustUnpaidDays ?? false,
+      compOffAdjustStep: BranchDetailsComponent.compOffStepValue(compOffValues?.adjustStep),
       compOffMaxBalanceDays: compOffValues?.maxBalanceDays ?? '',
       compOffRedemptionRequiresApproval: compOffValues?.redemptionRequiresApproval ?? true,
       compOffCarryForwardMode: compOffValues?.carryForwardMode || 'NextMonth',
@@ -1809,8 +1816,23 @@ export class BranchDetailsComponent implements OnInit {
               type: 'toggle',
               colSpan: 1,
               value: compOffValues?.autoAdjustUnpaidDays ?? false,
-              hint: 'At month-end freeze, comp off balance (in 0.5-day steps) covers absent days, unpaid leave and half-day deductions before salary is cut. E.g. 1.5 comp off, 3 absent + 1 half day = 2 days deducted.',
+              hint: 'At month-end freeze, comp off balance (in the steps below) covers absent days, unpaid leave and half-day deductions before salary is cut. E.g. 1.5 comp off, 3 absent + 1 half day = 2 days deducted.',
               onChange: (val: any) => { this.manualOvertimeData.compOffAutoAdjustUnpaid = val; },
+            },
+            {
+              name: 'compOffAdjustStep',
+              label: 'Use Comp Off In Steps Of',
+              type: 'select',
+              colSpan: 1,
+              options: [
+                { label: '0.25 day', value: '0.25' },
+                { label: '0.5 day', value: '0.5' },
+                { label: '1 day', value: '1' },
+                { label: 'Any amount', value: '0' },
+              ],
+              value: BranchDetailsComponent.compOffStepValue(compOffValues?.adjustStep),
+              hint: 'When comp off covers leaves / half days or unpaid days, it is used only in these steps. E.g. 0.5: a 0.75 balance uses 0.5 and keeps 0.25. Any amount: uses it all.',
+              onChange: (val: any) => { this.manualOvertimeData.compOffAdjustStep = val; },
             },
             {
               name: 'compOffMaxBalanceDays',
@@ -3149,6 +3171,7 @@ export class BranchDetailsComponent implements OnInit {
       WeekendHolidayMaxDays: parseFloat(String(d.compOffWeekendHolidayMaxDays)) > 0 ? parseFloat(String(d.compOffWeekendHolidayMaxDays)) : null,
       CoverLeavesAndHalfDays: d.compOffCoverLeavesAndHalfDays === true || d.compOffCoverLeavesAndHalfDays === 'true',
       AutoAdjustUnpaidDays: !!d.compOffAutoAdjustUnpaid,
+      AdjustStep: parseFloat(BranchDetailsComponent.compOffStepValue(d.compOffAdjustStep)),
       MaxBalanceDays: d.compOffMaxBalanceDays ? (parseFloat(String(d.compOffMaxBalanceDays)) || null) : null,
       RedemptionRequiresApproval: d.compOffRedemptionRequiresApproval !== false,
       CarryForwardMode: d.compOffCarryForwardMode || 'NextMonth',

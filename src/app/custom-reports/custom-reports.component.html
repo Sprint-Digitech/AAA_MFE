@@ -1,0 +1,172 @@
+<div class="cr-page">
+  <header class="cr-hero">
+    <div>
+      <h1>Custom Reports</h1>
+      <p class="muted">Build your own reports from employee, attendance, salary and leave fields. Saved reports are shared with everyone in the company who has this menu.</p>
+    </div>
+    <button type="button" class="cr-btn primary" (click)="newReport()" [disabled]="editing">
+      <mat-icon>add</mat-icon>New report
+    </button>
+  </header>
+
+  <div class="cr-body">
+    <!-- saved reports -->
+    <aside class="cr-list">
+      <div class="cr-list-title">Saved reports <span class="cr-count">{{ reports.length }}</span></div>
+      <div class="cr-empty" *ngIf="loadingList">Loading…</div>
+      <div class="cr-error" *ngIf="listError">{{ listError }} <button type="button" class="cr-link" (click)="loadReports()">Retry</button></div>
+      <div class="cr-empty" *ngIf="!loadingList && !listError && !reports.length">No custom reports yet. Click <b>New report</b> to create the first one.</div>
+      <button type="button" class="cr-item" *ngFor="let r of reports; trackBy: trackById" [class.active]="selected?.id === r.id"
+        [disabled]="editing" (click)="select(r)">
+        <span class="cr-item-name">{{ r.name }}</span>
+        <small>{{ r.fields.length }} fields · {{ sourceSummary(r) }}</small>
+      </button>
+    </aside>
+
+    <!-- editor -->
+    <section class="cr-main" *ngIf="editing && draft">
+      <div class="cr-card">
+        <div class="cr-edit-head">
+          <label class="cr-field grow">
+            <span>Report name</span>
+            <input type="text" [(ngModel)]="draft.name" maxlength="80" placeholder="e.g. Monthly salary with attendance" />
+          </label>
+          <label class="cr-field grow">
+            <span>Description (optional)</span>
+            <input type="text" [(ngModel)]="draft.description" maxlength="200" placeholder="What this report is for" />
+          </label>
+        </div>
+
+        <div class="cr-picker">
+          <div class="cr-catalog">
+            <label class="cr-search">
+              <mat-icon>search</mat-icon>
+              <input type="text" [(ngModel)]="fieldSearch" (ngModelChange)="filterCatalog()" placeholder="Search fields - e.g. PAN, basic, late, CL" />
+            </label>
+            <div class="cr-groups">
+              <div class="cr-group" *ngFor="let g of groups">
+                <div class="cr-group-head">
+                  <span>{{ g.name }}</span>
+                  <button type="button" class="cr-link" (click)="addGroup(g)">Add all</button>
+                </div>
+                <label class="cr-check" *ngFor="let f of g.fields; trackBy: trackByKey">
+                  <input type="checkbox" [checked]="draftSet.has(f.key)" (change)="toggleField(f)" />
+                  <span>{{ f.label }}</span>
+                </label>
+              </div>
+              <div class="cr-empty" *ngIf="!groups.length">No field matches "{{ fieldSearch }}".</div>
+            </div>
+          </div>
+
+          <div class="cr-selected">
+            <div class="cr-list-title">Columns in this report <span class="cr-count">{{ draftFields.length }}</span></div>
+            <div class="cr-empty" *ngIf="!draftFields.length">Tick fields on the left to add columns.</div>
+            <div class="cr-sel-row" *ngFor="let f of draftFields; let i = index; let last = last; trackBy: trackByKey">
+              <span class="cr-sel-no">{{ i + 1 }}</span>
+              <span class="cr-sel-name">{{ f.label }}<small>{{ f.group }}</small></span>
+              <button type="button" class="cr-icon" (click)="move(i, -1)" [disabled]="i === 0" matTooltip="Move up"><mat-icon>arrow_upward</mat-icon></button>
+              <button type="button" class="cr-icon" (click)="move(i, 1)" [disabled]="last" matTooltip="Move down"><mat-icon>arrow_downward</mat-icon></button>
+              <button type="button" class="cr-icon danger" (click)="removeField(f.key)" matTooltip="Remove"><mat-icon>close</mat-icon></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cr-error" *ngIf="editorError">{{ editorError }}</div>
+        <div class="cr-actions">
+          <button type="button" class="cr-btn" (click)="cancelEdit()" [disabled]="saving">Cancel</button>
+          <button type="button" class="cr-btn primary" (click)="save()" [disabled]="saving">
+            <mat-icon>save</mat-icon>{{ saving ? 'Saving…' : 'Save report' }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- viewer -->
+    <section class="cr-main" *ngIf="!editing">
+      <div class="cr-card cr-placeholder" *ngIf="!selected">
+        <mat-icon>table_chart</mat-icon>
+        <p>Pick a saved report on the left, or create a new one.</p>
+      </div>
+
+      <ng-container *ngIf="selected">
+        <div class="cr-card">
+          <div class="cr-view-head">
+            <div>
+              <h2>{{ selected.name }}</h2>
+              <p class="muted" *ngIf="selected.description">{{ selected.description }}</p>
+              <p class="muted small">{{ selected.fields.length }} columns · {{ sourceSummary(selected) }}<span *ngIf="selected.modifiedBy"> · last saved by {{ selected.modifiedBy }}</span></p>
+            </div>
+            <div class="cr-view-tools">
+              <button type="button" class="cr-btn" (click)="edit()"><mat-icon>edit</mat-icon>Edit</button>
+              <button type="button" class="cr-btn" (click)="duplicate()"><mat-icon>content_copy</mat-icon>Duplicate</button>
+              <button type="button" class="cr-btn danger" (click)="remove()"><mat-icon>delete</mat-icon>Delete</button>
+            </div>
+          </div>
+
+          <div class="cr-run">
+            <label class="cr-field">
+              <span>Branch</span>
+              <select [(ngModel)]="branchId">
+                <option value="">All branches</option>
+                <option *ngFor="let b of branches" [value]="b.id">{{ b.companyBranchName }}</option>
+              </select>
+            </label>
+            <label class="cr-field" *ngIf="needsMonth">
+              <span>Month</span>
+              <select [(ngModel)]="period">
+                <option *ngFor="let m of monthOptions" [value]="m.label">{{ m.label }}</option>
+              </select>
+            </label>
+            <button type="button" class="cr-btn primary" (click)="run()" [disabled]="running">
+              <mat-icon>play_arrow</mat-icon>{{ running ? 'Running…' : 'Run report' }}
+            </button>
+            <span class="grow"></span>
+            <ng-container *ngIf="columns.length">
+              <label class="cr-search small">
+                <mat-icon>search</mat-icon>
+                <input type="text" [(ngModel)]="rowSearch" (ngModelChange)="applyView()" placeholder="Search rows" />
+              </label>
+              <button type="button" class="cr-btn" (click)="exportExcel()"><mat-icon>grid_on</mat-icon>Excel</button>
+              <button type="button" class="cr-btn" (click)="exportCsv()"><mat-icon>description</mat-icon>CSV</button>
+            </ng-container>
+          </div>
+
+          <div class="cr-error" *ngIf="runError">{{ runError }}</div>
+          <div class="cr-warn" *ngFor="let w of warnings">{{ w }}</div>
+        </div>
+
+        <div class="cr-card cr-results" *ngIf="columns.length">
+          <div class="cr-results-head">
+            <b>{{ rows.length }}</b> employees<span *ngIf="ranFor"> · {{ ranFor }}</span>
+          </div>
+          <div class="cr-table-wrap">
+            <table class="cr-table">
+              <thead>
+                <tr>
+                  <th class="no">#</th>
+                  <th *ngFor="let c of columns; let i = index; trackBy: trackByIndex" [class.num]="c.kind === 'number'" (click)="sort(i)">
+                    {{ c.label }}
+                    <mat-icon *ngIf="sortIndex === i">{{ sortDesc ? 'arrow_downward' : 'arrow_upward' }}</mat-icon>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of rows; let n = index; trackBy: trackByIndex">
+                  <td class="no">{{ n + 1 }}</td>
+                  <td *ngFor="let v of r; let i = index; trackBy: trackByIndex" [class.num]="columns[i].kind === 'number'">{{ v ?? '' }}</td>
+                </tr>
+                <tr *ngIf="!rows.length"><td [attr.colspan]="columns.length + 1" class="cr-empty">No rows.</td></tr>
+              </tbody>
+              <tfoot *ngIf="hasTotals() && rows.length">
+                <tr>
+                  <td class="no"></td>
+                  <td *ngFor="let t of totalRow; let i = index; trackBy: trackByIndex" [class.num]="t !== null">{{ i === 0 && t === null ? 'Total' : (t ?? '') }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </ng-container>
+    </section>
+  </div>
+</div>

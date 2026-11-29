@@ -41,6 +41,8 @@ export const REPORT_CATALOG: Record<string, ReportCatalogEntry> = {
   'attendance/shift-report': { category: 'Attendance', description: 'Shift assignment and timings across employees.' },
   'attendance/monthly-field-tracking-report': { category: 'Attendance', description: 'Field employees\' visits and location pings for the month.' },
 
+  'custom-reports': { category: 'Other', description: 'Build your own reports: pick any employee, attendance, salary, pay head and leave balance fields; save as many as you need.' },
+
   // Leave
   'attendance/leave-balance-report': { category: 'Leave', description: 'Entitled, accrued, availed, pending, encashed and available leave per employee for a leave year.' },
   'attendance/leave-ledger-report': { category: 'Leave', description: 'Every balance movement - accrual, applied, approved, lapsed, penalty - as a statement per employee.' },
