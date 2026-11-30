@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { RepositoryService } from './repository.service';
+import { UtilityService } from './utility.service';
 
 export interface Branch {
   id: string | number;
@@ -96,7 +97,8 @@ export class BranchFilterService {
     ).pipe(
       map((data: any[]) => {
         // Convert branch IDs to strings for consistency
-        let allBranches: Branch[] = data.map((branch: any) => ({
+        // TC-053: only active branches in the dropdown
+        let allBranches: Branch[] = UtilityService.filterByStatus(data || []).map((branch: any) => ({
           ...branch,
           id: branch.id.toString()
         }));

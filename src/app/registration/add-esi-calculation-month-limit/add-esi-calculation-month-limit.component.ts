@@ -102,7 +102,8 @@ esiCalculationMonthLimitFormConfig?: FormConfig;
       .get(`api/company-branch/GetCompanyBranch?companyId=${this.companyId}`)
       .subscribe({
         next: (data: any[]) => {
-          this.branchesList = (data ?? []).map((branch: any) => ({
+          // TC-053: only active branches in the dropdown
+          this.branchesList = UtilityService.filterByStatus(data ?? []).map((branch: any) => ({
             label: branch.companyBranchName || branch.branchName || 'Unknown Branch',
             value: branch.id || branch.branchID || branch.companyBranchId,
           }));

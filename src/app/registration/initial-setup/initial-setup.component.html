@@ -19,7 +19,7 @@
     <div class="setup-section">
       <div class="header-row">
         <h1>Get Started with Payroll</h1>
-        <p class="progress-text">{{ completedSteps }} of {{ totalSteps }} forms completed</p>
+        <p class="progress-text">{{ completedSteps }} of {{ totalSteps }} required forms completed<span *ngIf="steps.length > totalSteps"> ({{ steps.length - totalSteps }} optional)</span></p>
       </div>
       <div class="progress-bar-container">
         <mat-progress-bar mode="determinate" [value]="progress"></mat-progress-bar>
@@ -124,21 +124,21 @@
     <h2>Find Help & Resources</h2>
     <p class="help-subtitle">Your One-stop destination for support. Find answers, read guides, or get in touch with our team.</p>
     <div class="help-cards">
-      <div class="help-card-item">
+      <div class="help-card-item clickable" role="button" tabindex="0" (click)="openHelp('faq')" (keydown.enter)="openHelp('faq')">
         <div class="help-icon">
           <mat-icon>help_outline</mat-icon>
         </div>
         <h3>FAQs</h3>
         <p>Find quick answers to common questions.</p>
       </div>
-      <div class="help-card-item">
+      <div class="help-card-item clickable" role="button" tabindex="0" (click)="openHelp('faq')" (keydown.enter)="openHelp('faq')">
         <div class="help-icon">
           <mat-icon>menu_book</mat-icon>
         </div>
         <h3>Guides</h3>
         <p>In-depth articles to help you get started.</p>
       </div>
-      <div class="help-card-item">
+      <div class="help-card-item clickable" role="button" tabindex="0" (click)="openHelp('contact')" (keydown.enter)="openHelp('contact')">
         <div class="help-icon">
           <mat-icon>support_agent</mat-icon>
         </div>

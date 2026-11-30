@@ -98,8 +98,9 @@ export class AddCompanyComponent implements OnInit {
                 { type: 'maxLength', value: 50, message: 'Max 50 characters' },
                 {
                   type: 'pattern',
-                  value: '^[a-zA-Z\\s]*$',
-                  message: 'Alphabets only',
+                  // TC-012: same characters the registration form allows for Company Name (letters, space, . & -)
+                  value: '^[a-zA-Z\\s.&-]*$',
+                  message: 'Only letters, spaces, . & - allowed',
                 },
                 {
                   type: 'custom',
@@ -251,6 +252,8 @@ export class AddCompanyComponent implements OnInit {
       companyCode: String(formValues.companyCode || '').trim(),
       companyGroupId: formValues.companyGroupId,
       companylogo: this.logoPreview || null,
+      // TC-014: tell the API the logo was removed (a null logo alone means "keep it")
+      removeLogo: !!this.companyId && !this.logoPreview,
     };
 
     const apiUrl = this.companyId
@@ -266,6 +269,8 @@ export class AddCompanyComponent implements OnInit {
         this.notificationService.showSuccess(
           this.companyId ? 'Updated Successfully' : 'Saved Successfully',
         );
+        // TC-014: let the header reload the company logo (it only loads on app start)
+        window.dispatchEvent(new CustomEvent('company-logo-changed'));
         this.addCompanyFormLoaded = false;
         setTimeout(() => {
           this.router.navigate(['company/list']);

@@ -107,7 +107,8 @@ export class AddBranchProbationSettingsComponent {
 
         // 1. Map Branches
         this.branchesList = Array.isArray(results.branches)
-          ? results.branches.map((b: any) => ({
+          // TC-053: only active branches in the dropdown
+          ? UtilityService.filterByStatus(results.branches).map((b: any) => ({
             label: b.companyBranchName || b.name,
             value: b.id.toString()
           }))

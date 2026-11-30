@@ -449,6 +449,8 @@ mat-card,
     }
 
     .help-card-item {
+      /* TC-008: the cards open the Help & Support page */
+      &.clickable { cursor: pointer; }
       display: flex;
       flex-direction: column;
       align-items: flex-start;

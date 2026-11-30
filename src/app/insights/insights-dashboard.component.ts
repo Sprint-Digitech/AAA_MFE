@@ -22,6 +22,7 @@ import {
 } from './insights.service';
 import { ThemeService } from '../shared/services/theme.service';
 import { GlobalSearchService } from '../shared/services/global-search.service';
+import { UtilityService } from '../shared/services/utility.service';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -234,7 +235,8 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     this.buildYears();
 
     this.api.getBranches().pipe(catchError(() => of([] as BranchOption[]))).subscribe((branches) => {
-      this.branches = branches || [];
+      // TC-053: only active branches in the dropdown
+      this.branches = UtilityService.filterByStatus((branches || []) as any[]);
       this.loadPeriodsThenData();
     });
   }

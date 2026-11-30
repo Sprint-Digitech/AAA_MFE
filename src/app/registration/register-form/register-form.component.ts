@@ -206,7 +206,7 @@ export class RegisterFormComponent implements OnInit, AfterViewInit, OnDestroy {
       { label: 'MM/DD/YYYY', value: 'MM/DD/YYYY' },
       { label: 'YYYY.DD.MM', value: 'YYYY/DD/MM' },
       { label: 'DD.MM.YYYY', value: 'DD.MM.YYYY' },
-      { label: 'DD-MMM-YYYY', value: 'DD-MMM-YYYY' },
+      { label: 'DD-MM-YYYY', value: 'DD-MM-YYYY' }, // TC-004: numeric month (25-11-2026), not DD-MMM-YYYY
       { label: 'YYYY-DD-MM', value: 'YYYY-DD-MM' },
       { label: 'YYYY/MM/DD', value: 'YYYY/MM/DD' },
       { label: 'DD/MM/YY', value: 'DD/MM/YY' },

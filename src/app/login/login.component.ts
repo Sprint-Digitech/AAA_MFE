@@ -155,6 +155,22 @@ export class LoginComponent implements OnInit {
             password: ['', [Validators.required]],
             rememberMe: [false],
         });
+        // TC-005: "Remember me" fills in the User ID that was remembered at the last successful sign-in
+        const rememberedId = this.readRememberedUserId();
+        if (rememberedId) this.loginForm.patchValue({ email: rememberedId, rememberMe: true });
+    }
+
+    // TC-005: only the User ID (email) is kept, never the password; unticking Remember me forgets it.
+    private static readonly REMEMBER_KEY = 'fv_remember_user_id';
+    private readRememberedUserId(): string {
+        try { return localStorage.getItem(LoginComponent.REMEMBER_KEY) || ''; } catch { return ''; }
+    }
+    private rememberUserId(email: string, remember: boolean): void {
+        try {
+            const id = (email || '').trim();
+            if (remember && id) localStorage.setItem(LoginComponent.REMEMBER_KEY, id);
+            else localStorage.removeItem(LoginComponent.REMEMBER_KEY);
+        } catch { /* storage blocked: nothing to remember */ }
     }
 
     get f() {
@@ -362,7 +378,10 @@ export class LoginComponent implements OnInit {
             .login('api/Account/Login', user)
             .pipe(first())
             .subscribe({
-                next: (loginResponse) => this.completeLogin(loginResponse),
+                next: (loginResponse) => {
+                    this.rememberUserId(user.email, !!user.rememberMe);
+                    this.completeLogin(loginResponse);
+                },
                 error: (loginError) => {
                     const msg = this.handleError(
                         loginError,

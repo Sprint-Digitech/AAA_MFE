@@ -13,6 +13,7 @@ import { AdvancedTableFilterDirective } from '../../shared/directives/advanced-t
 import { DialogService } from '../../shared/services/dialog.service';
 import { NotificationService } from '../../shared/services/notification.service';
 import { AccountService } from '../../shared/services/account.service';
+import { UtilityService } from '../../shared/services/utility.service';
 @Component({
   standalone: true,
   selector: 'app-companies',
@@ -32,8 +33,10 @@ export class CompaniesComponent implements OnInit, OnDestroy {
   public columns = [
     { field: 'srNo', header: '#' },
     { field: 'companyName', header: 'Company' },
+    { field: 'companyCode', header: 'Company Code' }, // TC-013
     { field: 'CompanyGroup', header: 'Group' },
     { field: 'industry', header: 'Industry' },
+    { field: 'status', header: 'Status' }, // TC-013
   ];
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild(MatSort) sort!: MatSort;
@@ -120,6 +123,8 @@ export class CompaniesComponent implements OnInit, OnDestroy {
             ...item,
             srNo: (index + 1).toString().padStart(2, '0'),
             CompanyGroup: item.companyGroup.companyGroupName,
+            // TC-013: show the status already returned by GetCompany (1 = Active)
+            status: UtilityService.normalizeStatus(item.status) === 1 ? 'Active' : 'Inactive',
           }));
         this.dataSource = this.companyList;
       },

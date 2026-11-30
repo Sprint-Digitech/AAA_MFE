@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatIconModule } from '@angular/material/icon';
+import { UtilityService } from '../../shared/services/utility.service';
 
 @Component({
   selector: 'app-initial-setup',
@@ -72,6 +73,12 @@ export class InitialSetupComponent implements OnDestroy {
   // everything that actually matters is done, instead of looking perpetually
   // stuck at less than 100% because of an optional step nobody is required
   // to complete.
+  // TC-008: Find Help & Resources cards open the Help & Support page (FAQs or Contact support tab).
+  // There is no separate Guides page, so Guides opens the FAQs.
+  openHelp(tab: 'faq' | 'contact'): void {
+    this.router.navigate(['/employeeSelfService/help'], { queryParams: { tab } });
+  }
+
   get totalSteps(): number {
     return this.steps.filter((s) => !s.optional).length;
   }
@@ -352,9 +359,10 @@ export class InitialSetupComponent implements OnDestroy {
   }
 
   getBranchesOfCompany() {
+    // TC-053: only active branches in the dropdown
     this.accountService.get('api/company-branch/GetCompanyBranch').subscribe({
       next: (data) => {
-        this.branches = data || [];
+        this.branches = UtilityService.filterByStatus((data || []) as any[]);
         console.log('Branches loaded:', this.branches);
         if (this.branches.length > 0) {
           this.branchId = this.branches[0].id;

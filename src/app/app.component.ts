@@ -643,7 +643,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
     // Clear ALL storage
     sessionStorage.clear();
+    // TC-005: keep the Remember-me User ID across logout (like the theme below)
+    const rememberedUserId = localStorage.getItem('fv_remember_user_id');
     localStorage.clear();
+    if (rememberedUserId) localStorage.setItem('fv_remember_user_id', rememberedUserId);
     // Theme is a device preference, not session data - keep it across logout.
     this.themeService.persist();
 
@@ -885,6 +888,12 @@ export class AppComponent implements OnInit, OnDestroy {
   get sidebarLogoAlt(): string {
     return this.companyName ? `${this.companyName} logo` : 'Fovesta Logo';
   }
+  // TC-014: Company Update saved (logo changed or removed) -> reload the header logo
+  @HostListener('window:company-logo-changed')
+  onCompanyLogoChanged(): void {
+    this.getCompanies();
+  }
+
   getCompanies = () => {
     // GetCompany with no id returns every company in the tenant's group so this can
     // pick the first one - previously expensive (~1.7MB/5-9s) because Companylogo held
@@ -903,6 +912,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.companies = this.resolveCompanyLogo(logo);
         // Cache so next page load shows the right logo immediately without a flash
         if (this.companies) { sessionStorage.setItem('companyLogo', this.companies); }
+        else { sessionStorage.removeItem('companyLogo'); } // TC-014: logo removed -> drop the stale cached one
         this.companyName =
           companyRecord?.companyName ||
           companyRecord?.CompanyName ||

@@ -70,7 +70,10 @@ export class WelcomeComponent implements OnInit, OnDestroy {
             this.accountService.reloadMenuData(email, tenantSchema).subscribe();
 
             // Clear localStorage to avoid stale data contamination
+            // TC-005: keep the Remember-me User ID
+            const rememberedUserId = localStorage.getItem('fv_remember_user_id');
             localStorage.clear();
+            if (rememberedUserId) localStorage.setItem('fv_remember_user_id', rememberedUserId);
 
             // Fetch tenant-specific branches and company info in parallel
             forkJoin({
@@ -133,7 +136,10 @@ export class WelcomeComponent implements OnInit, OnDestroy {
 
   logout(): void {
     sessionStorage.clear();
+    // TC-005: keep the Remember-me User ID
+    const rememberedUserId = localStorage.getItem('fv_remember_user_id');
     localStorage.clear();
+    if (rememberedUserId) localStorage.setItem('fv_remember_user_id', rememberedUserId);
     this.accountService.logout();
   }
 }

@@ -180,8 +180,10 @@ export class BranchDetailsComponent implements OnInit {
         this.onStatutorySubmit(data, this.statutoryId);
       },
       onCancel: () => {
+        // TC-018: discard unsaved edits and go back to the Branch list (company details),
+        // same target as the page's existing goBack(); nothing is saved.
         this.cancelChanges('statutory');
-        this.getBranchStatutory();
+        this.goBack();
       },
       sections: [
         {
@@ -432,15 +434,18 @@ export class BranchDetailsComponent implements OnInit {
               label: 'Status',
               type: 'radio',
               layout: 'horizontal',
+              // TC-016: string values - the form library builds controls with `value || ''`,
+              // so a numeric 0 (Inactive) became '' and neither option showed as selected.
+              // Save already goes through normalizeStatus(), which handles '1'/'0'.
               options: [
-                { label: 'Active', value: 1 },
-                { label: 'Inactive', value: 0 },
+                { label: 'Active', value: '1' },
+                { label: 'Inactive', value: '0' },
               ],
               value:
                 initialValues?.status !== undefined
-                  ? UtilityService.normalizeStatus(initialValues.status)
-                  : 1,
-              onChange: (val: any) => (this.manualStatutoryData.status = val),
+                  ? String(UtilityService.normalizeStatus(initialValues.status))
+                  : '1',
+              onChange: (val: any) => (this.manualStatutoryData.status = UtilityService.normalizeStatus(val)),
               colSpan: 2,
             },
           ],
@@ -509,7 +514,14 @@ export class BranchDetailsComponent implements OnInit {
               colSpan: 1,
               value: initialValues?.aoCode || initialValues?.companyAoCode || this.dataSource1?.[0]?.companyAoCode || '',
               onChange: (val: any) => (this.manualTaxData.aoCode = val),
-              validations: [],
+              // TC-019: Income Tax AO Code = Area code (3 letters) + AO type + Range code + AO No.
+              validations: [
+                {
+                  type: 'pattern',
+                  value: '^[A-Za-z]{3}\\s*[A-Za-z]{1,2}\\s*[0-9]{1,3}\\s*[0-9]{1,3}$',
+                  message: 'Invalid AO Code. Format: Area code, AO type, Range code, AO No. (e.g. DEL W 72 1)',
+                },
+              ],
             },
             {
               name: 'tdsCircle',
@@ -528,7 +540,11 @@ export class BranchDetailsComponent implements OnInit {
               value: initialValues?.taxDeductorMobileNo || '',
               onChange: (val: any) =>
                 (this.manualTaxData.taxDeductorMobileNo = val),
-              validations: [{ type: 'required', message: 'Required' }],
+              maxLength: 10, // TC-019
+              validations: [
+                { type: 'required', message: 'Required' },
+                { type: 'pattern', value: '^[0-9]{10}$', message: 'Mobile No. must be exactly 10 digits' }, // TC-019
+              ],
             },
             {
               name: 'taxDeductorEmailId',
@@ -537,22 +553,28 @@ export class BranchDetailsComponent implements OnInit {
               colSpan: 1,
               value: initialValues?.taxDeductorEmailId || '',
               onChange: (val: any) => (this.manualTaxData.taxDeductorEmailId = val),
-              validations: [],
+              // Email is optional, but a value without "@" / domain (e.g. "anigmail2.com") must not save.
+              validations: [
+                { type: 'pattern', value: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$', message: 'Enter a valid email (e.g. name@example.com)' },
+              ],
             },
             {
               name: 'status',
               label: 'Status',
               type: 'radio',
               layout: 'horizontal',
+              // TC-020: string values, same fix as Statutory (TC-016) - the form library builds
+              // controls with `value || ''`, so a numeric 0 (Inactive) showed as blank.
+              // Save already goes through normalizeStatus(), which handles '1'/'0'.
               options: [
-                { label: 'Active', value: 1 },
-                { label: 'Inactive', value: 0 },
+                { label: 'Active', value: '1' },
+                { label: 'Inactive', value: '0' },
               ],
               value:
                 initialValues?.status !== undefined
-                  ? UtilityService.normalizeStatus(initialValues.status)
-                  : 1,
-              onChange: (val: any) => (this.manualTaxData.status = val),
+                  ? String(UtilityService.normalizeStatus(initialValues.status))
+                  : '1',
+              onChange: (val: any) => (this.manualTaxData.status = UtilityService.normalizeStatus(val)),
               colSpan: 2,
             },
           ],
@@ -629,15 +651,18 @@ export class BranchDetailsComponent implements OnInit {
               label: 'Status',
               type: 'radio',
               layout: 'horizontal',
+              // TC-024: string values, same fix as Statutory (TC-016) - the form library builds
+              // controls with `value || ''`, so a numeric 0 (Inactive) showed as blank.
+              // Save already goes through normalizeStatus(), which handles '1'/'0'.
               options: [
-                { label: 'Active', value: 1 },
-                { label: 'Inactive', value: 0 },
+                { label: 'Active', value: '1' },
+                { label: 'Inactive', value: '0' },
               ],
               value:
                 initialValues?.status !== undefined
-                  ? UtilityService.normalizeStatus(initialValues.status)
-                  : 1,
-              onChange: (val: any) => (this.manualLeaveData.status = val),
+                  ? String(UtilityService.normalizeStatus(initialValues.status))
+                  : '1',
+              onChange: (val: any) => (this.manualLeaveData.status = UtilityService.normalizeStatus(val)),
               colSpan: 2,
             },
           ],
@@ -1114,15 +1139,18 @@ export class BranchDetailsComponent implements OnInit {
               label: 'Status',
               type: 'radio',
               layout: 'horizontal',
+              // TC-023: string values, same fix as Statutory (TC-016) - the form library builds
+              // controls with `value || ''`, so a numeric 0 (Inactive) showed as blank.
+              // Save already goes through normalizeStatus(), which handles '1'/'0'.
               options: [
-                { label: 'Active', value: 1 },
-                { label: 'Inactive', value: 0 },
+                { label: 'Active', value: '1' },
+                { label: 'Inactive', value: '0' },
               ],
               value:
                 initialValues?.status !== undefined
-                  ? UtilityService.normalizeStatus(initialValues.status)
-                  : 1,
-              onChange: (val: any) => (this.manualAddressData.status = val),
+                  ? String(UtilityService.normalizeStatus(initialValues.status))
+                  : '1',
+              onChange: (val: any) => (this.manualAddressData.status = UtilityService.normalizeStatus(val)),
               colSpan: 2,
             },
           ],
@@ -2466,9 +2494,29 @@ export class BranchDetailsComponent implements OnInit {
     const statutoryPayload = { ...existing, Id: statutoryId, CompanyBranchId: this.companyBranchId, CompanyAoCode: aoCode, CompanyTdsCircle: tdsCircle };
     delete statutoryPayload.companyAoCode;
     delete statutoryPayload.companyTdsCircle;
+    // TC-019: `existing` is the display copy (Yes/No text, "Max Limit as per Act"), which the
+    // API rejects (400) for its true/false fields - that was the generic "could not be saved".
+    // Send the same values the Statutory save sends, so the rest of the record is unchanged.
+    const yesNoBool = (v: any) => (v === 'Yes' || v === true ? true : v === 'No' || v === false ? false : null);
+    [
+      'pfCeilingProrateByAttendance', 'isPfExpensesIncludeInCTC', 'isPfExpensesOverridableAtEmployeeLevel',
+      'isEsiIncludeInCTC', 'isEsiOverridableAtEmployeeLevel', 'isLwfIncludeInCTC',
+      'isLwfOverridableAtEmployeeLevel', 'isGratuityIncludeInCTC', 'isAdminChargesIncludeInCTC',
+    ].forEach((k) => { if (k in statutoryPayload) statutoryPayload[k] = yesNoBool(statutoryPayload[k]); });
+    if (statutoryPayload.pfCalculation === 'Max Limit as per Act') statutoryPayload.pfCalculation = 'Max';
+    // TC-017: lwfNo is the real field (API binds it to LwfNo), not a display copy - keep it, or this
+    // full-record update writes LWF No. back to null. tradeNo is only a copy of tradeNumber.
+    delete statutoryPayload.tradeNo; delete statutoryPayload.srNo; // display-only copies
     this.reposotory.update('api/company-branch/UpdateCompanyStatutory', statutoryPayload).subscribe({
       next: () => this.getBranchStatutory(),
-      error: () => this.notificationService.showError('AO Code / TDS Circle could not be saved'),
+      // TC-019: include the API's reason instead of only a generic message
+      error: (err: any) => {
+        const e = err?.error;
+        const reason = (e?.errors && typeof e.errors === 'object' && !Array.isArray(e.errors)
+          ? Object.values(e.errors).flat()[0]
+          : Array.isArray(e?.errors) ? e.errors[0] : null) || e?.message || e?.title || '';
+        this.notificationService.showError(`AO Code / TDS Circle could not be saved${reason ? ': ' + reason : ''}`);
+      },
     });
   }
 
@@ -3228,7 +3276,8 @@ export class BranchDetailsComponent implements OnInit {
       CompanyEsiNo: data.companyEsiNo || '',
       CompanyTanNo: data.companyTanNo || '',
       LwfNo: data.lwfNo || '',
-      TradeNo: data.tradeNo || '',
+      // TC-017: the API field for "Trade/Other No." is TradeNumber (TradeNo was dropped)
+      TradeNumber: data.tradeNo || '',
       IsEsiIncludeInCTC: data.isEsiIncludeInCTC === 'Yes',
       IsEsiOverridableAtEmployeeLevel: data.isEsiOverridableAtEmployeeLevel === 'Yes',
       IsLwfIncludeInCTC: data.isLwfIncludeInCTC === 'Yes',
@@ -3327,6 +3376,9 @@ export class BranchDetailsComponent implements OnInit {
               status: UtilityService.normalizeStatus(item.status),
               tradeNumber: item.tradeNumber || '',
               eidNumber: item.eidNumber || '',
+              // TC-017: form fields are lwfNo / tradeNo
+              lwfNo: item.lwfNo || '',
+              tradeNo: item.tradeNumber || '',
               pfCalculation: pfCalculationValue,
               pfOverridableEmployee: UtilityService.statusToYesNo(
                 item.pfOverridableEmployee,
@@ -3346,6 +3398,13 @@ export class BranchDetailsComponent implements OnInit {
                 UtilityService.statusToYesNo(
                   item.isPfExpensesOverridableAtEmployeeLevel,
                 ),
+              // TC-015: API returns these as true/false (null = never saved -> "Yes", as before)
+              isEsiIncludeInCTC: UtilityService.statusToYesNo(item.isEsiIncludeInCTC),
+              isEsiOverridableAtEmployeeLevel: UtilityService.statusToYesNo(item.isEsiOverridableAtEmployeeLevel),
+              isLwfIncludeInCTC: UtilityService.statusToYesNo(item.isLwfIncludeInCTC),
+              isLwfOverridableAtEmployeeLevel: UtilityService.statusToYesNo(item.isLwfOverridableAtEmployeeLevel),
+              isGratuityIncludeInCTC: UtilityService.statusToYesNo(item.isGratuityIncludeInCTC),
+              isAdminChargesIncludeInCTC: UtilityService.statusToYesNo(item.isAdminChargesIncludeInCTC),
             };
           });
           this.dataSource1 = this.branchStatutoryList;

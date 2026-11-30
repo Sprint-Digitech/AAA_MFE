@@ -64,7 +64,8 @@ export class AddResponsibilityArchMappingListComponent {
         ];
 
         // Set branches
-        this.branches = results.branches.map((branch: any) => ({
+        // TC-053: only active branches in the dropdown
+        this.branches = UtilityService.filterByStatus(results.branches || []).map((branch: any) => ({
           id: branch.id,
           companyBranchName: branch.companyBranchName,
         }));
