@@ -9,7 +9,8 @@ export interface FieldDef {
   label: string;
   group: string;
   source: SourceKey;
-  kind?: 'text' | 'number' | 'date';
+  /** 'hours': getter returns minutes, shown as H:MM and totalled in minutes. */
+  kind?: 'text' | 'number' | 'date' | 'hours';
   /** Reads the value from the source row (employee / attendance / salary row, or leave rows for 'leave'). */
   get: (row: any) => any;
 }
@@ -35,6 +36,12 @@ const num = (v: any) => (v === null || v === undefined || v === '' ? null : Numb
 
 const emp = (key: string, label: string, get: (r: any) => any, kind: FieldDef['kind'] = 'text', group = 'Employee details'): FieldDef =>
   ({ key: 'emp.' + key, label, group, source: 'employee', kind, get });
+const decMinutes = (h: any): number | null => (h === null || h === undefined || h === '' || isNaN(+h) ? null : Math.round(+h * 60));
+const hrsMmMinutes = (v: any): number | null => {
+  if (v === null || v === undefined || v === '' || isNaN(+v)) return null;
+  const n = +v, h = Math.trunc(n);
+  return h * 60 + Math.round((n - h) * 100);
+};
 const att = (key: string, label: string, get: (r: any) => any, kind: FieldDef['kind'] = 'number'): FieldDef =>
   ({ key: 'att.' + key, label, group: 'Monthly attendance', source: 'attendance', kind, get });
 const sal = (key: string, label: string, get: (r: any) => any, kind: FieldDef['kind'] = 'number'): FieldDef =>
@@ -87,8 +94,10 @@ export const STATIC_FIELDS: FieldDef[] = [
   emp('holder', 'Account Holder', (r) => bank(r).accountHolderName, 'text', 'Bank'),
   emp('payType', 'Payment Type', (r) => bank(r).paymentType, 'text', 'Bank'),
 
-  att('shouldWork', 'Hours Should Work', (r) => r.totalHoursShouldWork),
-  att('worked', 'Hours Worked', (r) => r.totalHoursWorked),
+  // Hours fields: 'hours' kind = minutes, shown H:MM. Worked / should work come as hrs.mm (27.56 = 27 h 56 min),
+  // deducted and OT hours as decimal hours, short leave in minutes.
+  att('shouldWork', 'Hours Should Work', (r) => hrsMmMinutes(r.totalHoursShouldWork), 'hours'),
+  att('worked', 'Hours Worked', (r) => hrsMmMinutes(r.totalHoursWorked), 'hours'),
   att('daysWorked', 'Days Worked', (r) => r.totalDaysWorked),
   att('daysPresent', 'Days Present', (r) => r.daysPresent),
   att('weeklyOffs', 'Weekly Offs', (r) => r.weekendOffs),
@@ -97,15 +106,15 @@ export const STATIC_FIELDS: FieldDef[] = [
   att('holidays', 'Holidays', (r) => r.holidays),
   att('sandwichedHol', 'Sandwiched Holidays', (r) => r.sandwichedHolidays),
   att('lateIns', 'Late Ins', (r) => r.lateIns),
-  att('lateHrs', 'Late Hrs Deducted', (r) => r.lateHoursDeducted),
+  att('lateHrs', 'Late Hrs Deducted', (r) => decMinutes(r.lateHoursDeducted), 'hours'),
   att('earlyOuts', 'Early Outs', (r) => r.earlyOuts),
-  att('earlyHrs', 'Early Out Hrs Deducted', (r) => r.earlyHoursDeducted),
-  att('shortLeave', 'Short Leave (hrs used)', (r) => (r.shortLeaveMinutesUsed == null ? null : Math.round((r.shortLeaveMinutesUsed / 60) * 100) / 100)),
+  att('earlyHrs', 'Early Out Hrs Deducted', (r) => decMinutes(r.earlyHoursDeducted), 'hours'),
+  att('shortLeave', 'Short Leave Used', (r) => (r.shortLeaveMinutesUsed == null ? null : Math.round(r.shortLeaveMinutesUsed)), 'hours'),
   att('halfDays', 'Half Days', (r) => r.halfDays),
   att('penaltyDays', 'Late/Early Penalty Days', (r) => r.policyPenaltyDays),
   att('absent', 'Absent Days', (r) => r.absentDays),
   att('notMarked', 'Not Marked In/Out', (r) => r.notMarkedInOutDays),
-  att('ot', 'OT Hours (approved)', (r) => r.overtimeHours),
+  att('ot', 'OT Hours (approved)', (r) => decMinutes(r.overtimeHours), 'hours'),
   att('paidLeaves', 'Paid Leaves', (r) => r.paidLeaves),
   att('unpaidLeaves', 'Unpaid Leave Days', (r) => r.unpaidLeaveDays),
   att('compOffEarned', 'Comp Off Earned', (r) => r.compOffEarned),

@@ -162,7 +162,7 @@
     <div class="kpi kpi--click" (click)="focusTable('lateIns', -1)" tabindex="0" role="button" (keydown.enter)="focusTable('lateIns', -1)">
       <div class="kpi-top"><span class="kpi-icon i-warning"><mat-icon>schedule</mat-icon></span>Late check-ins</div>
       <div class="kpi-value">{{ summary.lateIns }}</div>
-      <div class="kpi-sub">{{ summary.overtime | number:'1.0-1' }} h overtime</div>
+      <div class="kpi-sub">{{ hm(summary.overtime) }} h overtime</div>
     </div>
     <div class="kpi kpi--click" (click)="focusTable('taskCompletionRate', -1)" tabindex="0" role="button" (keydown.enter)="focusTable('taskCompletionRate', -1)">
       <div class="kpi-top"><span class="kpi-icon i-accent2"><mat-icon>task_alt</mat-icon></span>Tasks done</div>

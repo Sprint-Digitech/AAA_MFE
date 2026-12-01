@@ -144,7 +144,7 @@
               <thead>
                 <tr>
                   <th class="no">#</th>
-                  <th *ngFor="let c of columns; let i = index; trackBy: trackByIndex" [class.num]="c.kind === 'number'" (click)="sort(i)">
+                  <th *ngFor="let c of columns; let i = index; trackBy: trackByIndex" [class.num]="c.kind === 'number' || c.kind === 'hours'" (click)="sort(i)">
                     {{ c.label }}
                     <mat-icon *ngIf="sortIndex === i">{{ sortDesc ? 'arrow_downward' : 'arrow_upward' }}</mat-icon>
                   </th>
@@ -153,7 +153,7 @@
               <tbody>
                 <tr *ngFor="let r of rows; let n = index; trackBy: trackByIndex">
                   <td class="no">{{ n + 1 }}</td>
-                  <td *ngFor="let v of r; let i = index; trackBy: trackByIndex" [class.num]="columns[i].kind === 'number'">{{ v ?? '' }}</td>
+                  <td *ngFor="let v of r; let i = index; trackBy: trackByIndex" [class.num]="columns[i].kind === 'number' || columns[i].kind === 'hours'">{{ v ?? '' }}</td>
                 </tr>
                 <tr *ngIf="!rows.length"><td [attr.colspan]="columns.length + 1" class="cr-empty">No rows.</td></tr>
               </tbody>

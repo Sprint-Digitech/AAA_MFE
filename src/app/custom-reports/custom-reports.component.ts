@@ -7,6 +7,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { forkJoin, Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { BranchOption, CustomReportDef, CustomReportsService } from './custom-reports.service';
+import { minutesToHm } from '../shared/utils/hours.util';
 import {
   FieldDef, fieldFromKey, fullName, leaveBalanceFields, leaveDaysField, MONTHLY_SOURCES, payHeadField,
   SourceKey, SOURCE_LABEL, STATIC_FIELDS,
@@ -362,13 +363,23 @@ export class CustomReportsComponent implements OnInit {
   }
 
   /** Column totals of the visible rows (number columns only); kept in a field, not a template getter. */
-  totalRow: (number | null)[] = [];
+  totalRow: (number | string | null)[] = [];
   hasTotals(): boolean { return this.totalRow.some((x) => x !== null); }
 
-  private totals(): (number | null)[] {
-    return this.columns.map((c, i) => c.kind === 'number' && !c.key.startsWith('core.')
-      ? Math.round(this.rows.reduce((s, r) => s + (typeof r[i] === 'number' ? r[i] : 0), 0) * 100) / 100
-      : null);
+  private totals(): (number | string | null)[] {
+    return this.columns.map((c, i) => {
+      if (c.kind === 'hours') {
+        // cells are H:MM text: sum them in minutes
+        const mins = this.rows.reduce((s, r) => {
+          const m = /^(-?)(\d+):(\d{2})$/.exec(String(r[i] ?? ''));
+          return s + (m ? (m[1] ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0);
+        }, 0);
+        return minutesToHm(mins);
+      }
+      return c.kind === 'number' && !c.key.startsWith('core.')
+        ? Math.round(this.rows.reduce((s, r) => s + (typeof r[i] === 'number' ? r[i] : 0), 0) * 100) / 100
+        : null;
+    });
   }
 
   private clearResults(): void {
@@ -444,6 +455,7 @@ function mergeSalary(prev: any, r: any): any {
 function format(v: any, kind?: string): any {
   if (v === undefined || v === null || v === '') return null;
   if (kind === 'number') { const n = Number(v); return isNaN(n) ? v : Math.round(n * 100) / 100; }
+  if (kind === 'hours') { const n = Number(v); return isNaN(n) ? v : minutesToHm(n); }
   if (kind === 'date') {
     const s = String(v);
     if (/^\d{4}-\d{2}-\d{2}/.test(s)) {

@@ -2112,8 +2112,14 @@ export class BranchDetailsComponent implements OnInit {
     apiCall.subscribe({
       next: (res) => {
         console.log('[BRANCH_DETAILS] Overtime API Success:', res);
+        // Say what the switch combination does - "both off" used to look like it should work and calculated nothing.
+        const otMode = !payload.IsOvertimeAllowed ? 'Overtime is off.'
+          : !payload.IsFixedOTAllowed && !payload.IsDynamicOTAllowed ? 'All overtime is counted automatically, no approval needed.'
+          : payload.IsFixedOTAllowed && !payload.IsDynamicOTAllowed ? `Only Fixed OT (up to ${payload.FixedOTDailyHours || 0} h a day) is counted, automatically; hours above it are not counted.`
+          : !payload.IsFixedOTAllowed ? 'All overtime goes to Overtime Approval.'
+          : `Up to ${payload.FixedOTDailyHours || 0} h a day is counted automatically (Fixed OT); hours above it go to Overtime Approval.`;
         this.notificationService.showSuccess(
-          `Overtime ${isUpdate ? 'updated' : 'saved'} successfully`,
+          `Overtime ${isUpdate ? 'updated' : 'saved'} successfully. ${otMode}`,
         );
         // Sync same data to ALMS DB so shift-master picks it up
         const almsPayload: any = { ...payload };

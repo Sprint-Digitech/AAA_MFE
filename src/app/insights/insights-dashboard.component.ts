@@ -23,6 +23,7 @@ import {
 import { ThemeService } from '../shared/services/theme.service';
 import { GlobalSearchService } from '../shared/services/global-search.service';
 import { UtilityService } from '../shared/services/utility.service';
+import { hoursToHm, hrsMmToHm } from '../shared/utils/hours.util';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -128,6 +129,8 @@ const EMPTY_FILTERS: Filters = {
   styleUrl: './insights-dashboard.component.scss',
 })
 export class InsightsDashboardComponent implements OnInit, OnDestroy {
+  /** Hours as H:MM in the template. */
+  readonly hm = hoursToHm;
   @ViewChild('deptChart') deptCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('trendChart') trendCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('attTrendChart') attTrendCanvas?: ElementRef<HTMLCanvasElement>;
@@ -775,7 +778,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     const headers = [
       'Employee Code', 'Employee Name', 'Department', 'Designation',
       'Monthly CTC', 'Gross Paid', 'Net Paid', 'Paid Days',
-      'Days Worked', 'Absent Days', 'Leave Days', 'Late Ins', 'Early Outs', 'Hours Worked', 'Overtime Hours', 'Attendance %',
+      'Days Worked', 'Absent Days', 'Leave Days', 'Late Ins', 'Early Outs', 'Hours Worked (h:mm)', 'Overtime (h:mm)', 'Attendance %',
       'Tasks', 'Completed', 'Overdue', 'Task Completion %', 'On-time %', 'KPI %', 'Performance Score', 'Performance Band', 'Projects',
     ];
     const esc = (v: unknown) => {
@@ -788,8 +791,8 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
         r.employeeCode, r.employeeName, r.departmentName, r.designationName,
         r.hasSalary ? r.monthlyCtc : '', r.hasSalary ? r.gross : '', r.hasSalary ? r.net : '', r.paidDays ?? '',
         r.hasAttendance ? r.daysWorked : '', r.hasAttendance ? r.absentDays : '', r.hasAttendance ? r.leaveDays : '',
-        r.hasAttendance ? r.lateIns : '', r.hasAttendance ? r.earlyOuts : '', r.hasAttendance ? r.hoursWorked : '',
-        r.hasAttendance ? r.overtimeHours : '', r.attendancePct ?? '',
+        r.hasAttendance ? r.lateIns : '', r.hasAttendance ? r.earlyOuts : '', r.hasAttendance ? hrsMmToHm(r.hoursWorked) : '',
+        r.hasAttendance ? hoursToHm(r.overtimeHours) : '', r.attendancePct ?? '',
         r.hasProgress ? r.totalTasks : '', r.hasProgress ? r.completedTasks : '', r.hasProgress ? r.overdueTasks : '',
         r.taskCompletionRate ?? '', r.onTimeRate ?? '', r.kpiRate ?? '', r.score ?? '', r.band, r.projects.join('; '),
       ].map(esc).join(','));
