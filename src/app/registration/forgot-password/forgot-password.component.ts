@@ -163,21 +163,12 @@ export class ForgotPasswordComponent {
     const headers = new HttpHeaders({
       'X-Tenant-Schema': 'dbo',
     });
-    const url = `${this.passwordResetService.environment.urlAddress}/api/Account/GetAllRegisteredEmails`;
-    console.log('Calling checkEmailExists URL:', url);
+    // Security (2026-12-01): asks about this one address; the full email list is no longer public.
+    const url = `${this.passwordResetService.environment.urlAddress}/api/Account/IsEmailRegistered?email=${encodeURIComponent((email || '').trim())}`;
 
-    return this.http.get<string[]>(url, { headers }).pipe(
+    return this.http.get<{ registered: boolean }>(url, { headers }).pipe(
       timeout(10000),
-      map((emails: string[]) => {
-        console.log('Total emails retrieved:', emails?.length);
-        if (!emails || !Array.isArray(emails)) return false;
-
-        const found = emails.some(
-          (registeredEmail: string) =>
-            registeredEmail?.trim().toLowerCase() === email?.trim().toLowerCase()
-        );
-        return found;
-      }),
+      map(r => !!r?.registered),
       catchError((error) => {
         console.error('checkEmailExists API failure:', error);
         return of(false);

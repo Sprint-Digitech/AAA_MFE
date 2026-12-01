@@ -1201,20 +1201,10 @@ export class RegisterInventoryComponent {
         'X-Tenant-Schema': 'dbo',
       });
 
-      const url = `${this.accountService.environment.urlAddress}/api/Account/GetAllRegisteredEmails`;
-      return this.http.get<any[]>(url, { headers }).pipe(
-        map((emails: any[]) => {
-          const exists = emails.some((registeredEmail: any) => {
-            const emailValue =
-              typeof registeredEmail === 'string'
-                ? registeredEmail
-                : registeredEmail.email ||
-                registeredEmail.emailId ||
-                registeredEmail;
-            return emailValue && emailValue.trim().toLowerCase() === email;
-          });
-          return exists ? { emailExists: true } : null;
-        }),
+      // Security (2026-12-01): asks about this one address; the full email list is no longer public.
+      const url = `${this.accountService.environment.urlAddress}/api/Account/IsEmailRegistered?email=${encodeURIComponent(email)}`;
+      return this.http.get<{ registered: boolean }>(url, { headers }).pipe(
+        map(r => (r?.registered ? { emailExists: true } : null)),
         catchError(() => {
           // If API call fails, don't block the user
           return of(null);
