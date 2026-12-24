@@ -12,6 +12,7 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { TenantInterceptor } from './_helpers/tenant-interceptor';
 import { CompanyInterceptor } from './_helpers/company-interceptor';
 import { ErrorInterceptor } from './_helpers/error-interceptor';
+import { PendingApprovalInterceptor } from './_helpers/pending-approval.interceptor';
 import { LoaderInterceptor } from './loader/loader.interceptor';
 import { TokenRefreshInterceptor } from './_helpers/token-refresh.interceptor';
 import { JwtInterceptor } from './_helpers/jwt-interceptor.interceptor';
@@ -73,6 +74,11 @@ export const appConfig: ApplicationConfig = {
     {
       provide: HTTP_INTERCEPTORS,
       useClass: ErrorInterceptor,
+      multi: true,
+    },
+    {
+      provide: HTTP_INTERCEPTORS,
+      useClass: PendingApprovalInterceptor,
       multi: true,
     },
     {

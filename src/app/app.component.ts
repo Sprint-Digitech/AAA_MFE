@@ -20,12 +20,15 @@ import { CompanySwitcherComponent } from './shared/components/company-switcher/c
 import { CompanySwitcherService, ActiveCompany } from './shared/services/company-switcher.service';
 import { RepositoryService } from './shared/services/repository.service';
 import { NotificationBellComponent } from './shared/components/notification-bell/notification-bell.component';
+import { ScreenGuideComponent } from './shared/components/screen-guide/screen-guide.component';
+import { GROUP_ICONS } from './shared/screen-guide.data';
 import { ChatIconComponent, ChatWidgetConfig, EmployeeContact } from '@fovestta2/chat-widget-fovestta';
 import { EnvironmentUrlService } from './shared/services/environment-url.service';
 import { SecureTokenStorageService } from './shared/services/secure-token-storage.service';
 import { ThemeService } from './shared/services/theme.service';
 import { UploadFxService } from './shared/services/upload-fx.service';
 import { TableFilterService } from './shared/services/table-filter.service';
+import { PendingApprovalsService } from './pending-approvals/pending-approvals.service';
 
 interface NavLink {
   label: string;
@@ -63,6 +66,7 @@ const NAV_DASHBOARDS: NavLink[] = [
     AiAgentComponent,
     CompanySwitcherComponent,
     NotificationBellComponent,
+    ScreenGuideComponent,
     ChatIconComponent
   ],
   templateUrl: './app.component.html',
@@ -130,6 +134,11 @@ export class AppComponent implements OnInit, OnDestroy {
   // only checks for a logged-in user, so gate it on the same menu grant as the Salary
   // Dashboard screen.
   canSeeInsights = false;
+  // z135 maker-checker: sidebar entry + pending count (approvers see the queue size, makers their own).
+  canSeeApprovals = false;
+  pendingApprovalCount = 0;
+  private approvalsSub?: Subscription;
+  private readonly onApprovalsChanged = () => this.loadApprovalCount();
 
   menuIcons: { [key: string]: string } = {
     Employee: 'badge',
@@ -147,7 +156,10 @@ export class AppComponent implements OnInit, OnDestroy {
     Arrear: 'history',
     Dashboard: 'dashboard',
     'Go to Progress': 'speed',
-    'Progress Tracker': 'insights'
+    'Progress Tracker': 'insights',
+    // z51 group names (same file that names the menus) - the old names above stay for companies that
+    // have not run the menu clean-up SQL yet.
+    ...GROUP_ICONS,
   };
 
   constructor(private router: Router,
@@ -162,7 +174,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private http: HttpClient,
     private companySwitcherService: CompanySwitcherService,
     private environmentUrlService: EnvironmentUrlService,
-    private secureTokenStorageService: SecureTokenStorageService
+    private secureTokenStorageService: SecureTokenStorageService,
+    private pendingApprovals: PendingApprovalsService
   ) {
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd)
@@ -193,6 +206,16 @@ export class AppComponent implements OnInit, OnDestroy {
       }
       this.loadUserData();
 
+      // Alternate (second-password) sessions: block screens outside the permitted menus. Shell only -
+      // MFE iframes post their route here, so the shell sees every navigation.
+      if (window === window.parent && !isAuthRoute) {
+        const redirect = this.accountService.alternateRedirectFor(url);
+        if (redirect && redirect.toLowerCase() !== url.toLowerCase()) {
+          this.router.navigateByUrl(redirect, { replaceUrl: true });
+          return;
+        }
+      }
+
       this.globalSearchTerm = '';
       this.isGlobalSearchOpen = false;
       this.globalEmployeeResults = [];
@@ -203,6 +226,8 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnInit() {
     // Animated file pill / Uploading… / Completed states on every upload screen.
     this.uploadFx.start();
+    window.addEventListener('fv-pending-approval', this.onApprovalsChanged);
+    window.addEventListener('fv-pending-approval-decided', this.onApprovalsChanged);
     this.tableFilter.start();
     // Listen for messages from parent shell (sync token/user)
     window.addEventListener('message', (event) => {
@@ -312,7 +337,11 @@ export class AppComponent implements OnInit, OnDestroy {
 
     // Subscribe to menu data so sidebar updates whenever menus change
     this.menuSub = this.accountService.menuData$.subscribe((menus) => {
-      this.menus = menus || [];
+      const policy = this.accountService.getAlternateViewPolicy();
+      this.menus = this.accountService.filterMenuTreeForAlternate(
+        menus || [], policy.isAlternateMode, policy.profile
+      );
+      if (policy.isAlternateMode) sessionStorage.setItem('menus', JSON.stringify(this.menus));
       this.refreshNavLinks();
       this.cdr.markForCheck();
     });
@@ -334,6 +363,33 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.menuSub?.unsubscribe();
     this.activeCompanySub?.unsubscribe();
+    this.approvalsSub?.unsubscribe();
+    window.removeEventListener('fv-pending-approval', this.onApprovalsChanged);
+    window.removeEventListener('fv-pending-approval-decided', this.onApprovalsChanged);
+  }
+
+  /** z137: the "Approvals" group from the menu tables (matched by path, the name can be renamed). */
+  isApprovalsGroup(item: any): boolean {
+    return !item?.menuParentId && String(item?.menuPath || '').trim().toLowerCase() === '/employee/workplace/approvals';
+  }
+
+  /** True when the sidebar already has the Approvals group, so the gate screen sits inside it instead of a second menu. */
+  hasApprovalsGroup(): boolean {
+    const m = this.menus || [];
+    for (let i = 0; i < m.length; i++) if (this.isApprovalsGroup(m[i]) && this.hasSubmenu(m[i])) return true;
+    return false;
+  }
+
+  /** Shows Pending Approvals only where the company gates changes (or for an approver), with a live count. */
+  private loadApprovalCount(): void {
+    const f = this.accountService.approvalFlags();
+    this.canSeeApprovals = f.approver || f.gated;
+    if (!this.canSeeApprovals) { this.pendingApprovalCount = 0; return; }
+    this.approvalsSub?.unsubscribe();
+    this.approvalsSub = this.pendingApprovals.count().subscribe((c) => {
+      this.pendingApprovalCount = c.count;
+      this.cdr.markForCheck();
+    });
   }
 
 
@@ -341,7 +397,12 @@ export class AppComponent implements OnInit, OnDestroy {
     const storedMenus = sessionStorage.getItem('menus');
     const storedUser = sessionStorage.getItem('user');
     if (storedMenus) {
-      this.menus = JSON.parse(storedMenus);
+      const cachedMenus = JSON.parse(storedMenus);
+      const policy = this.accountService.getAlternateViewPolicy();
+      this.menus = this.accountService.filterMenuTreeForAlternate(
+        cachedMenus || [], policy.isAlternateMode, policy.profile
+      );
+      if (policy.isAlternateMode) sessionStorage.setItem('menus', JSON.stringify(this.menus));
     }
 
     if (storedUser) {
@@ -364,7 +425,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.reportGroups = groupReportLinks(collectReportLinks((this.menus || []).filter(isReportsMenu)));
 
     this.canSeeInsights = granted.has('/salary/salarydashboard');
-    const links: NavLink[] = [{ label: 'Overview', path: '/initial-setup' }];
+    this.loadApprovalCount();
+    const links: NavLink[] = [];
+    if (granted.has('/initial-setup')) links.push({ label: 'Overview', path: '/initial-setup' });
     if (this.canSeeInsights) links.push({ label: 'Insights', path: '/insights' });
     NAV_DASHBOARDS.forEach((l) => {
       if (granted.has((l.requires || l.path).toLowerCase())) links.push(l);

@@ -13,6 +13,11 @@ import { ThemeService } from '../shared/services/theme.service';
   imports: [CommonModule],
   template: `
     <div style="height: 100%; width: 100%; border: none; overflow: hidden;">
+      <div *ngIf="nestedShellError" style="padding:24px;font-family:inherit;color:#b42318;">
+        <h3 style="margin:0 0 8px;">This module could not be opened</h3>
+        <p style="margin:0 0 6px;">The module address <b>{{ nestedShellError }}</b> is serving the main Fovestta app instead of the module itself.</p>
+        <p style="margin:0;">Ask your administrator to check that the module front-end build is deployed in that server folder.</p>
+      </div>
       <iframe #mfeIframe
               *ngIf="safeUrl" 
               [src]="safeUrl" 
@@ -26,7 +31,8 @@ import { ThemeService } from '../shared/services/theme.service';
     :host {
       display: block;
       width: 100%;
-      height: 100%;
+      /* --sg-h: height of the screen guide strip above the outlet (0 when there is none) */
+      height: calc(100% - var(--sg-h, 0px));
       overflow: hidden;
     }
   `]
@@ -35,6 +41,8 @@ export class MfeContainerComponent implements OnInit, OnDestroy {
   @ViewChild('mfeIframe') mfeIframe!: ElementRef<HTMLIFrameElement>;
   safeUrl: SafeResourceUrl | null = null;
   mfeUrl: string = '';
+  /** Set when this shell is itself inside a shell frame (a module URL served the shell): loading the iframe would nest forever. */
+  nestedShellError: string | null = null;
 
   private subscription = new Subscription();
   // The iframe content themes itself, so the shell must not invert this area.
@@ -121,7 +129,28 @@ export class MfeContainerComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** True when a same-origin ancestor window is also the Fovestta shell (main.ts sets __fvShell). */
+  private insideAnotherShell(): boolean {
+    try {
+      let w: Window = window;
+      while (w.parent && w.parent !== w) {
+        w = w.parent;
+        try { if ((w as any).__fvShell) return true; } catch { /* cross-origin ancestor */ }
+      }
+    } catch { /* ignore */ }
+    return false;
+  }
+
   private updateIframeSrc(mfeBaseUrl: string) {
+    // z146: a module URL that serves the shell makes every level boot the shell again and frame itself → endless
+    // GetCompany/GetUserMenus loop. Stop here and say what is wrong instead.
+    if (this.insideAnotherShell()) {
+      this.nestedShellError = mfeBaseUrl;
+      this.safeUrl = null;
+      console.error('[MfeContainer] Module URL serves the shell, not the module — not loading the frame:', mfeBaseUrl);
+      try { window.parent.postMessage({ type: 'FV_NESTED_SHELL', mfeBaseUrl }, '*'); } catch { /* ignore */ }
+      return;
+    }
     const isLocal = window.location.hostname === 'localhost';
     const currentPath = window.location.pathname;
     const currentHash = window.location.hash;

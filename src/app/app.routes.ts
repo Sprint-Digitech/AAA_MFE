@@ -71,6 +71,15 @@ export const routes: Routes = [
             ),
     },
     {
+        // z135 maker-checker: changes waiting for MD / heads approval (shell-native, merges Employee/ALMS/CAB queues).
+        path: 'pending-approvals',
+        canActivate: [authGuard],
+        loadComponent: () =>
+            import('./pending-approvals/pending-approvals.component').then(
+                (m) => m.PendingApprovalsComponent
+            ),
+    },
+    {
         // Combined salary + attendance + Progress Tracker dashboard (shell-native, no iframe)
         path: 'insights',
         canActivate: [authGuard],

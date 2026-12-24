@@ -308,23 +308,8 @@ export class EditMenuRoleMappingComponent {
       return;
     }
 
-    // Define the order of categories
-    const categoryOrder = [
-      'Master',
-      'Settings',
-      'Reports',
-      'ALMS',
-      'Employee',
-      'Salary',
-      'Loan',
-      'Bonus',
-      'Reimbursement',
-      'ESS',
-      'Access Rights',
-      'Gratuity',
-      'Arrear',
-    ];
-
+    // Categories in sidebar order (the group menu's SrNo) - the menu clean-up renamed the groups, so a
+    // list of names would no longer match.
     this.groupedMenuCategories = this.menuListMaster
       .map((parent: any) => {
         // Get all child menus for this parent from menuListRole (only child menus, not parent)
@@ -335,33 +320,12 @@ export class EditMenuRoleMappingComponent {
         return {
           categoryName: parent.menuDisplayName || parent.menuName,
           categoryId: parent.menuID,
+          srNo: parent.srNo ?? Number.MAX_SAFE_INTEGER,
           menus: childMenus, // Only include child menus, not parent
         };
       })
       .filter((category: any) => category.menus.length > 0)
-      .sort((a: any, b: any) => {
-        const indexA = categoryOrder.findIndex(
-          (order) => order.toLowerCase() === a.categoryName.toLowerCase(),
-        );
-        const indexB = categoryOrder.findIndex(
-          (order) => order.toLowerCase() === b.categoryName.toLowerCase(),
-        );
-
-        // If both categories are in the order array, sort by their index
-        if (indexA !== -1 && indexB !== -1) {
-          return indexA - indexB;
-        }
-        // If only A is in the order array, A comes first
-        if (indexA !== -1) {
-          return -1;
-        }
-        // If only B is in the order array, B comes first
-        if (indexB !== -1) {
-          return 1;
-        }
-        // If neither is in the order array, maintain original order
-        return 0;
-      });
+      .sort((a: any, b: any) => a.srNo - b.srNo);
   }
 
   // Function to add selected menu to the table

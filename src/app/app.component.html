@@ -33,14 +33,24 @@
                     </div>
                 </div>
 
+                <!-- z137: standalone only when the menu has no Approvals group; otherwise it is "HR Changes" inside that group -->
+                <div class="menu-item" *ngIf="canSeeApprovals && !hasApprovalsGroup()">
+                    <div class="menu-item-content" routerLink="/pending-approvals" routerLinkActive="active" (click)="closeSubmenus()"
+                        [matTooltip]="isExpanded ? '' : 'Approvals'" matTooltipPosition="right" matTooltipClass="fv-tooltip">
+                        <span class="icon fv-pa-icon"><mat-icon>fact_check</mat-icon><span class="fv-pa-badge" *ngIf="pendingApprovalCount && !isExpanded">{{ pendingApprovalCount > 99 ? '99+' : pendingApprovalCount }}</span></span>
+                        <span class="label" *ngIf="isExpanded">Approvals <span class="fv-pa-count" *ngIf="pendingApprovalCount">{{ pendingApprovalCount > 99 ? '99+' : pendingApprovalCount }}</span></span>
+                    </div>
+                </div>
+
                 <div class="menu-item" *ngFor="let item of menus" [class.active]="isSubmenuOpen(item.menuDisplayName)">
                     <div class="menu-item-content" (click)="onMenuClick($event, item)"
                         [routerLink]="(!hasSubmenu(item) && item.menuDisplayName !== 'Go to Progress') ? item.menuPath : null" routerLinkActive="active"
                         [matTooltip]="isExpanded || isSubmenuOpen(item.menuDisplayName) ? '' : item.menuDisplayName" matTooltipPosition="right" matTooltipClass="fv-tooltip">
-                        <span class="icon">
+                        <span class="icon fv-pa-icon">
                             <mat-icon>{{ getIcon(item.menuDisplayName) }}</mat-icon>
+                            <span class="fv-pa-badge" *ngIf="!isExpanded && pendingApprovalCount && canSeeApprovals && isApprovalsGroup(item)">{{ pendingApprovalCount > 99 ? '99+' : pendingApprovalCount }}</span>
                         </span>
-                        <span class="label" *ngIf="isExpanded">{{ item.menuDisplayName }}</span>
+                        <span class="label" *ngIf="isExpanded">{{ item.menuDisplayName }} <span class="fv-pa-count" *ngIf="pendingApprovalCount && canSeeApprovals && isApprovalsGroup(item)">{{ pendingApprovalCount > 99 ? '99+' : pendingApprovalCount }}</span></span>
                         <mat-icon class="chevron" *ngIf="isExpanded && hasSubmenu(item)">chevron_right</mat-icon>
                     </div>
 
@@ -70,6 +80,10 @@
                         </ng-container>
                         <ng-template #plainSubmenu>
                             <div class="submenu-title">{{ item.menuDisplayName }}</div>
+                            <a class="submenu-item" *ngIf="canSeeApprovals && isApprovalsGroup(item)" routerLink="/pending-approvals"
+                                routerLinkActive="active-submenu" (click)="closeSubmenus()">
+                                HR Changes <span class="fv-pa-count" *ngIf="pendingApprovalCount">{{ pendingApprovalCount > 99 ? '99+' : pendingApprovalCount }}</span>
+                            </a>
                             <a class="submenu-item" *ngFor="let sub of item.submenu" [routerLink]="sub.menuPath"
                                 routerLinkActive="active-submenu"
                                 [routerLinkActiveOptions]="{ exact: isParentPathOfSibling(sub, item.submenu) }"
@@ -272,6 +286,7 @@
 
         <!-- Content Area -->
         <main class="content-area" [ngClass]="{'full-page': isLoginPage}" (click)="closeSubmenus()">
+            <app-screen-guide *ngIf="!isLoginPage"></app-screen-guide>
             <router-outlet></router-outlet>
         </main>
     </div>

@@ -248,4 +248,97 @@
     &:hover:not(:disabled) { background: #0f3066; transform: scale(1.08); }
     &:disabled { background: #b0bec5; cursor: not-allowed; transform: none; }
   }
+
+  .attach-btn {
+    width: 34px;
+    height: 38px;
+    border: none;
+    background: transparent;
+    color: #154487;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 8px;
+
+    mat-icon { font-size: 20px; width: 20px; height: 20px; transform: rotate(45deg); }
+
+    &:hover:not(:disabled) { background: #eef3fa; }
+    &:disabled { opacity: 0.4; cursor: not-allowed; }
+  }
+}
+
+// ─── Attachment chip ─────────────────────────────────────────────────────────
+.attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px;
+  padding: 6px 8px;
+  border: 1px solid #d0d9e8;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: #eef3fa;
+  font-size: 12px;
+  color: #154487;
+  flex-shrink: 0;
+
+  > mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
+  .attachment-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .remove-attachment {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    display: flex;
+    padding: 0;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    &:disabled { opacity: 0.4; cursor: not-allowed; }
+  }
+}
+
+// ─── Confirm / Cancel ────────────────────────────────────────────────────────
+.action-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+  }
+
+  .confirm-btn {
+    background: #154487;
+    color: #fff;
+    border: 1px solid #154487;
+    &:hover:not(:disabled) { background: #0f3066; }
+  }
+
+  .cancel-btn {
+    background: #fff;
+    color: #b42318;
+    border: 1px solid #f0c4c0;
+    &:hover:not(:disabled) { background: #fef3f2; }
+  }
 }

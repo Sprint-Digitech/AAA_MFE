@@ -285,7 +285,11 @@ export class AccountService {
 
   setMenuData(data: any[]) {
     // Create a new array reference to ensure change detection triggers
-    const newMenuData = Array.isArray(data) ? [...data] : [];
+    let newMenuData = Array.isArray(data) ? [...data] : [];
+    // Every publisher (login, login-inventory, Google login, reloads) goes through here, so an
+    // alternate-login session can never put the full role menu into the shell, report hub or sessionStorage.
+    const policy = this.getAlternateViewPolicy();
+    if (policy.isAlternateMode) newMenuData = this.filterMenuTreeForAlternate(newMenuData, true, policy.profile);
     sessionStorage.setItem('menus', JSON.stringify(newMenuData));
     console.log(
       'setMenuData: Updating menu observable with',
@@ -445,16 +449,187 @@ export class AccountService {
     return this.getMenusForUser(email, tenantSchema).pipe(
       map((menus: any[]) => {
         console.log('reloadMenuData: Received menus from HRMSAuthZ', menus?.length);
-        const processedMenus = this.processMenus(menus || []);
+        const storedUser = this.safeSessionUser();
+        const policy = this.getAlternateViewPolicy();
+        const permittedMenus = this.filterMenusForAlternate(
+          menus || [], !!(storedUser?.isAlternateMode || policy.isAlternateMode),
+          storedUser?.alternateProfile || policy.profile
+        );
+        const processedMenus = this.processMenus(permittedMenus);
         this.setMenuData(processedMenus);
         return processedMenus;
       }),
       catchError((error) => {
         console.error('Error reloading menu data:', error);
+        // Never fall back to an unfiltered cached menu tree for an alternate
+        // session. The HRMSAuthZ request can fail during refresh/deployment;
+        // keeping the regular user's cached menus would bypass the selected
+        // alternate-view menu policy in the shell.
         const currentMenus = this.getMenuData();
-        return of(currentMenus || []);
+        const policy = this.getAlternateViewPolicy();
+        const filtered = policy.isAlternateMode
+          ? this.filterMenuTreeForAlternate(currentMenus || [], true, policy.profile)
+          : (currentMenus || []);
+        if (policy.isAlternateMode) sessionStorage.setItem('menus', JSON.stringify(filtered));
+        this.setMenuData(filtered);
+        return of(filtered);
       }),
     );
+  }
+
+  /** Apply alternate-login menu policy every time menus are reloaded, not just at sign-in. */
+  filterMenusForAlternate(menuRows: any[], isAlternateMode: boolean, profile: any): any[] {
+    const policy = this.getAlternateViewPolicy();
+    if (!isAlternateMode && !policy.isAlternateMode) return menuRows || [];
+    profile = profile || policy.profile;
+    const rows = Array.isArray(menuRows) ? menuRows : [];
+    const allowed = new Set<string>((profile?.allowedMenuIds || []).map((id: any) => String(id).toLowerCase()));
+    const rowId = (row: any) => String(row.menuID ?? row.menuId ?? '').toLowerCase();
+    const byId = new Map<string, any>(rows.map((row: any) => [rowId(row), row]));
+    const children = new Map<string, string[]>();
+    rows.forEach((row: any) => {
+      if (!row.menuParentId) return;
+      const parentId = String(row.menuParentId).toLowerCase();
+      if (!children.has(parentId)) children.set(parentId, []);
+      children.get(parentId)!.push(rowId(row));
+    });
+    const descendants = (id: string): string[] => {
+      const out: string[] = [];
+      const stack = [...(children.get(id) || [])];
+      const seen = new Set<string>();
+      while (stack.length) {
+        const next = stack.pop()!;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        out.push(next);
+        stack.push(...(children.get(next) || []));
+      }
+      return out;
+    };
+    // A selected menu with none of its sub-menus selected means "the whole menu":
+    // without this the parent showed up as an empty heading.
+    Array.from(allowed).forEach(id => {
+      const below = descendants(id);
+      if (below.length && !below.some(d => allowed.has(d))) below.forEach(d => allowed.add(d));
+    });
+    const included = new Set<string>(allowed);
+    // Preserve parent nodes only as containers when a selected child belongs to them.
+    allowed.forEach(id => {
+      let current = byId.get(id);
+      const visited = new Set<string>();
+      while (current?.menuParentId) {
+        const parentId = String(current.menuParentId).toLowerCase();
+        if (visited.has(parentId)) break;
+        visited.add(parentId);
+        included.add(parentId);
+        current = byId.get(parentId);
+      }
+    });
+    return rows
+      .filter((row: any) => included.has(String(row.menuID ?? row.menuId ?? '').toLowerCase()))
+      .map((row: any) => allowed.has(String(row.menuID ?? row.menuId ?? '').toLowerCase())
+        ? row
+        : { ...row, menuPath: '' });
+  }
+
+  filterMenuTreeForAlternate(menuTree: any[], isAlternateMode: boolean, profile: any): any[] {
+    const policy = this.getAlternateViewPolicy();
+    if (!isAlternateMode && !policy.isAlternateMode) return menuTree || [];
+    const effectiveProfile = profile || policy.profile;
+    const allowed = new Set<string>((effectiveProfile?.allowedMenuIds || []).map((id: any) => String(id).toLowerCase()));
+    const visit = (items: any[]): any[] => (items || []).map((item: any) => {
+      let children = visit(item.submenu || []);
+      const id = String(item.menuID ?? item.menuId ?? '').toLowerCase();
+      // Selected parent with no selected sub-menus = the whole menu.
+      if (allowed.has(id) && children.length === 0 && (item.submenu || []).length) children = item.submenu;
+      if (!allowed.has(id) && children.length === 0) return null;
+      return { ...item, ...(allowed.has(id) ? {} : { menuPath: '' }), submenu: children };
+    }).filter(Boolean);
+    return visit(menuTree || []);
+  }
+
+  /**
+   * Alternate-login sessions may only open screens behind their permitted menus. Typing or
+   * bookmarking another module's URL used to open it, because the shell routes have no menu guard.
+   * Allowed: sign-in pages, a permitted menu path or anything below it, other pages of the same
+   * module (detail/edit screens reached from a permitted list), and the shell pages whose menu is permitted.
+   * Returns the URL to send the user to instead, or null when the URL is fine.
+   */
+  alternateRedirectFor(url: string): string | null {
+    const policy = this.getAlternateViewPolicy();
+    if (!policy.isAlternateMode) return null;
+    const path = (url || '').split('?')[0].split('#')[0].toLowerCase().replace(/\/+$/, '') || '/';
+    const open = ['/', '/login', '/login-inventory', '/register', '/register-inventory', '/forgot-password',
+      '/reset', '/welcome', '/authentication', '/__scope-reload'];
+    if (open.some(p => path === p || path.startsWith(p + '/'))) return null;
+
+    const granted: string[] = [];
+    let firstPath: string | null = null;
+    const collect = (items: any[]) => (items || []).forEach((m: any) => {
+      const p = typeof m?.menuPath === 'string' ? m.menuPath.trim() : '';
+      if (p) {
+        granted.push(p.toLowerCase().replace(/\/+$/, ''));
+        firstPath = firstPath || p;
+      }
+      collect(m?.submenu);
+    });
+    let menus: any[] = this.getMenuData();
+    if (!menus?.length) { try { menus = JSON.parse(sessionStorage.getItem('menus') || '[]'); } catch { menus = []; } }
+    collect(menus);
+    // Menus not loaded yet (first navigation after sign-in): don't bounce; the check runs again on the next navigation.
+    if (!granted.length) return null;
+
+    const segment = (p: string) => p.split('/').filter(Boolean)[0] || '';
+    const shellPages: Record<string, (g: string[]) => boolean> = {
+      '/insights': g => g.includes('/salary/salarydashboard'),
+      '/report-hub': g => g.some(p => p.includes('report')),
+      // z135: open to everyone signed in; the API decides what each user sees (approver queue vs own requests).
+      '/pending-approvals': () => true,
+    };
+    const shellRule = Object.keys(shellPages).find(p => path === p || path.startsWith(p + '/'));
+    const allowed = shellRule
+      ? shellPages[shellRule](granted)
+      : granted.some(g => path === g || path.startsWith(g + '/') || (segment(g) !== '' && segment(g) === segment(path)));
+    if (allowed) return null;
+    return firstPath;
+  }
+
+  getAlternateViewPolicy(): { isAlternateMode: boolean; profile: any } {
+    const user = this.safeSessionUser() || {};
+    const claims = this.sessionTokenClaims();
+    const claimIsAlternate = claims?.fv_alternate_mode === '1' || claims?.fv_alternate_mode === 1;
+    const claimProfile: any = {};
+    try {
+      if (claims?.fv_alternate_allowed_menus) claimProfile.allowedMenuIds = JSON.parse(claims.fv_alternate_allowed_menus);
+      if (claims?.fv_alternate_allowed_employees) claimProfile.allowedEmployeeIds = JSON.parse(claims.fv_alternate_allowed_employees);
+      if (claims?.fv_alternate_hidden_fields) claimProfile.hiddenFieldsByMenu = JSON.parse(claims.fv_alternate_hidden_fields);
+    } catch { /* malformed token policy fails closed at the corresponding screen */ }
+    return {
+      isAlternateMode: !!(user.isAlternateMode || claimIsAlternate),
+      profile: user.alternateProfile || claimProfile
+    };
+  }
+
+  /** z135 maker-checker flags from the session token: approver (MD / heads) and whether the company gates changes. */
+  approvalFlags(): { approver: boolean; gated: boolean } {
+    const c = this.sessionTokenClaims() || {};
+    return { approver: String(c.fv_approver || '') === '1', gated: String(c.fv_approval_gate || '') === '1' };
+  }
+
+  private sessionTokenClaims(): any {
+    try {
+      const raw = sessionStorage.getItem('token') || '';
+      let token = raw;
+      try { token = JSON.parse(raw); } catch { /* token is already a string */ }
+      const payload = String(token).split('.')[1];
+      if (!payload) return null;
+      const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(decodeURIComponent(Array.from(atob(normalized)).map(c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`).join('')));
+    } catch { return null; }
+  }
+
+  private safeSessionUser(): any {
+    try { return JSON.parse(sessionStorage.getItem('user') || 'null'); } catch { return null; }
   }
 
   // Process menus sorting root and submenus by srNo ascending (using DB srNo)

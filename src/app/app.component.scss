@@ -1172,3 +1172,8 @@
   inset: 0;
   z-index: 999;
 }
+
+/* z135 Pending Approvals sidebar count */
+.fv-pa-icon { position: relative; }
+.fv-pa-badge { position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--fv-danger, #dc2626); color: #fff; font-size: 10px; line-height: 16px; text-align: center; font-weight: 600; }
+.fv-pa-count { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 9px; background: var(--fv-danger, #dc2626); color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 600; }

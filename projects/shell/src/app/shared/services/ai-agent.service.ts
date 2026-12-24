@@ -11,6 +11,16 @@ export interface AgentChatRequest {
   message: string;
   history?: ChatHistoryMessage[];
   branchId?: string;
+  /** Explicit Confirm/Cancel of a pending write; the server decides, never the model. */
+  confirm?: boolean;
+  pendingActionId?: string;
+  attachment?: AgentAttachment;
+}
+
+export interface AgentAttachment {
+  fileName: string;
+  /** data URI or raw base64 */
+  base64: string;
 }
 
 export interface AgentChatResponse {
@@ -21,11 +31,16 @@ export interface AgentChatResponse {
   clarificationQuestion?: string;
   data?: any;
   error?: string;
+  /** Set when a write waits for the user's Confirm. */
+  pendingActionId?: string;
 }
 
 @Injectable({ providedIn: 'root' })
 export class AiAgentService {
-  private readonly baseUrl = 'https://test.fovestta.com/auth/sdapi/api/HRMSAgent';
+  // Same host the shell is served from (fovestta.com, test, bubna…), so each deployment talks to its own agent.
+  private readonly baseUrl = window.location.hostname === 'localhost'
+    ? 'https://test.fovestta.com/auth/sdapi/api/HRMSAgent'
+    : `${window.location.origin}/auth/sdapi/api/HRMSAgent`;
 
   constructor(private http: HttpClient) {}
 

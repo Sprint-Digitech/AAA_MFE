@@ -208,6 +208,78 @@
     </div>
   </section>
 
+  <section class="card" *ngIf="comparisonRows.length" style="margin-bottom:16px">
+    <div class="card-head">
+      <h3>Salary comparison</h3>
+      <span class="hint">Day figures are estimates from monthly CTC × attendance</span>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>Period</th><th>Current</th><th>Compared with</th><th>Previous</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let r of comparisonRows">
+          <td>{{ r.label }}</td><td>{{ r.cur }}</td><td>{{ r.prevLabel }}</td><td>{{ r.prev }}</td>
+          <td [style.color]="r.pct == null ? null : (r.pct >= 0 ? '#16a34a' : '#dc2626')">{{ r.pct == null ? '—' : (r.pct >= 0 ? '▲ ' : '▼ ') + (r.pct | number: '1.0-1') + '%' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" *ngIf="assemblyRows.length" style="margin-bottom:16px">
+    <div class="card-head">
+      <h3>Assembly-wise wages</h3>
+      <span class="hint">Click an assembly for pay heads and day-wise breakup</span>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>Assembly</th><th class="num">Employees</th><th class="num">Days</th><th class="num">Total wage</th></tr></thead>
+      <tbody>
+        <ng-container *ngFor="let a of assemblyRows">
+          <tr class="clickable" (click)="toggleAssembly(a.key)">
+            <td><mat-icon class="sort">{{ assemblyOpen[a.key] ? 'expand_less' : 'expand_more' }}</mat-icon> <b>{{ a.assemblyName || 'Unassigned' }}</b></td>
+            <td class="num">{{ a.employeeCount }}</td>
+            <td class="num">{{ a.days | number: '1.0-1' }}</td>
+            <td class="num"><b>{{ money(a.totalWage) }}</b></td>
+          </tr>
+          <tr *ngIf="assemblyOpen[a.key]">
+            <td colspan="4">
+              <div class="grid grid--2-1" style="margin:0">
+                <table class="tbl">
+                  <thead><tr><th>Pay head</th><th>Type</th><th class="num">Amount</th></tr></thead>
+                  <tbody>
+                    <tr *ngFor="let p of a.payHeads"><td>{{ p.payHeadName }}</td><td>{{ p.payHeadType }}</td><td class="num">{{ money(p.amount) }}</td></tr>
+                    <tr *ngIf="!a.payHeads.length"><td colspan="3" class="muted">No pay head data</td></tr>
+                  </tbody>
+                </table>
+                <table class="tbl">
+                  <thead><tr><th>Date</th><th class="num">Days</th><th class="num">Amount</th></tr></thead>
+                  <tbody>
+                    <tr *ngFor="let d of a.daily"><td>{{ d.date | date: 'd MMM' }}</td><td class="num">{{ d.days | number: '1.0-1' }}</td><td class="num">{{ money(d.amount) }}</td></tr>
+                    <tr *ngIf="!a.daily.length"><td colspan="3" class="muted">No day-wise data</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" *ngIf="payHeadRows.length" style="margin-bottom:16px">
+    <div class="card-head">
+      <h3>Pay head breakup</h3>
+      <span class="hint">Totals for the selected month</span>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>Pay head</th><th>Type</th><th class="num">Employees</th><th class="num">Amount</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let p of payHeadRows">
+          <td>{{ p.payHeadName }}<span class="tag" *ngIf="p.isLoanRecovery" style="margin-left:6px">Loan</span></td>
+          <td>{{ p.payHeadType }}</td><td class="num">{{ p.employeeCount }}</td><td class="num">{{ money(p.amount) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
   <section class="grid grid--2-1">
     <div class="card">
       <div class="card-head">
@@ -394,6 +466,7 @@
             <th class="num" (click)="sortBy('monthlyCtc')" [class.sorted]="sortKey === 'monthlyCtc'">CTC <mat-icon class="sort">{{ sortKey === 'monthlyCtc' && sortDir === 1 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon></th>
             <th class="num" (click)="sortBy('net')" [class.sorted]="sortKey === 'net'">Net paid <mat-icon class="sort">{{ sortKey === 'net' && sortDir === 1 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon></th>
             <th class="num" (click)="sortBy('paidDays')" [class.sorted]="sortKey === 'paidDays'">Paid days <mat-icon class="sort">{{ sortKey === 'paidDays' && sortDir === 1 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon></th>
+            <th class="num">Daily wage</th>
             <th class="num" (click)="sortBy('attendancePct')" [class.sorted]="sortKey === 'attendancePct'">Attendance <mat-icon class="sort">{{ sortKey === 'attendancePct' && sortDir === 1 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon></th>
             <th class="num" (click)="sortBy('absentDays')" [class.sorted]="sortKey === 'absentDays'">Absent <mat-icon class="sort">{{ sortKey === 'absentDays' && sortDir === 1 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon></th>
             <th class="num" (click)="sortBy('lateIns')" [class.sorted]="sortKey === 'lateIns'">Late <mat-icon class="sort">{{ sortKey === 'lateIns' && sortDir === 1 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon></th>
@@ -418,6 +491,7 @@
             <td class="num">{{ r.hasSalary ? money(r.monthlyCtc) : '—' }}</td>
             <td class="num"><b>{{ r.hasSalary ? money(r.net) : '—' }}</b></td>
             <td class="num">{{ r.paidDays ?? '—' }}</td>
+            <td class="num">{{ r.dailyWage != null ? money(r.dailyWage) : '—' }}</td>
             <td class="num"><span class="pill" [ngClass]="pctClass(r.attendancePct)">{{ r.attendancePct != null ? r.attendancePct + '%' : '—' }}</span></td>
             <td class="num">{{ r.hasAttendance ? r.absentDays : '—' }}</td>
             <td class="num">{{ r.hasAttendance ? r.lateIns : '—' }}</td>
@@ -438,7 +512,7 @@
             </td>
           </tr>
           <tr *ngIf="!pageRows.length">
-            <td colspan="12" class="empty-cell">
+            <td colspan="13" class="empty-cell">
               {{ isLoading ? 'Loading…' : 'No employees match the selected filters' }}
             </td>
           </tr>

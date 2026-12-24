@@ -2,7 +2,7 @@ import { Component, ViewChild, ElementRef, AfterViewChecked } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { AiAgentService, ChatHistoryMessage, AgentChatResponse } from '../shared/services/ai-agent.service';
+import { AiAgentService, ChatHistoryMessage, AgentChatResponse, AgentChatRequest, AgentAttachment } from '../shared/services/ai-agent.service';
 
 interface DisplayMessage {
   role: 'user' | 'assistant';
@@ -10,7 +10,11 @@ interface DisplayMessage {
   data?: any;
   timestamp: Date;
   loading?: boolean;
+  /** Write waiting for Confirm/Cancel; cleared once answered. */
+  pendingActionId?: string;
 }
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
 @Component({
   selector: 'app-ai-agent',
@@ -28,6 +32,8 @@ export class AiAgentComponent implements AfterViewChecked {
   isLoading = false;
   history: ChatHistoryMessage[] = [];
   private branchId: string | undefined;
+  /** File picked with 📎; sent with each message until the action runs or is cancelled. */
+  attachment: AgentAttachment | null = null;
 
   private shouldScroll = false;
 
@@ -52,7 +58,7 @@ export class AiAgentComponent implements AfterViewChecked {
       this.messages.push({
         role: 'assistant',
         content:
-          'Namaste! 👋 Main aapka HRMS AI Agent hun.\n\nAap mujhse pooch sakte hain:\n• Salary / PF / ESI / TDS report\n• Attendance details\n• Employee profile / CTC\n\nExample: "March 2026 ki salary report do"',
+          'Namaste! 👋 Main aapka HRMS AI Agent hun.\n\nAap mujhse pooch sakte hain:\n• Salary / PF / ESI / TDS report\n• Attendance, leave apply / approve, regularization\n• Employee profile, details update, documents (📎), CTC, increment\n\nHar save se pehle preview aayega — Confirm dabane par hi save hoga.\n\nExample: "March 2026 ki salary report do"',
         timestamp: new Date(),
       });
     }
@@ -62,10 +68,52 @@ export class AiAgentComponent implements AfterViewChecked {
     const text = this.userInput.trim();
     if (!text || this.isLoading) return;
 
-    this.messages.push({ role: 'user', content: text, timestamp: new Date() });
+    const shown = this.attachment ? `${text}\n📎 ${this.attachment.fileName}` : text;
     this.userInput = '';
+    this.send({ message: text }, shown, text, false);
+  }
+
+  /** Answer a previewed write. Only these buttons can confirm; typing "yes" never does. */
+  respondToAction(msg: DisplayMessage, confirm: boolean) {
+    if (!msg.pendingActionId || this.isLoading) return;
+    const id = msg.pendingActionId;
+    msg.pendingActionId = undefined;
+    const label = confirm ? 'Confirm' : 'Cancel';
+    this.send({ message: label, confirm, pendingActionId: id }, label, label, true);
+  }
+
+  onFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      this.messages.push({
+        role: 'assistant',
+        content: `File bahut badi hai (${(file.size / 1048576).toFixed(1)} MB). 5 MB tak ki file bhejein.`,
+        timestamp: new Date(),
+      });
+      this.shouldScroll = true;
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.attachment = { fileName: file.name, base64: String(reader.result ?? '') };
+    };
+    reader.readAsDataURL(file);
+  }
+
+  removeAttachment() {
+    this.attachment = null;
+  }
+
+  private send(base: Partial<AgentChatRequest>, shown: string, historyText: string, isDecision: boolean) {
+    this.messages.push({ role: 'user', content: shown, timestamp: new Date() });
     this.isLoading = true;
     this.shouldScroll = true;
+
+    // Any older preview is superseded by a new message.
+    if (!isDecision) this.messages.forEach((m) => (m.pendingActionId = undefined));
 
     const loadingMsg: DisplayMessage = {
       role: 'assistant',
@@ -75,7 +123,16 @@ export class AiAgentComponent implements AfterViewChecked {
     };
     this.messages.push(loadingMsg);
 
-    this.agentService.chat({ message: text, history: this.history, branchId: this.branchId }).subscribe({
+    const request: AgentChatRequest = {
+      message: base.message ?? '',
+      history: this.history,
+      branchId: this.branchId,
+      confirm: base.confirm,
+      pendingActionId: base.pendingActionId,
+      attachment: this.attachment ?? undefined,
+    };
+
+    this.agentService.chat(request).subscribe({
       next: (res: AgentChatResponse) => {
         this.messages = this.messages.filter((m) => !m.loading);
         this.isLoading = false;
@@ -89,9 +146,14 @@ export class AiAgentComponent implements AfterViewChecked {
           content,
           data: res.data,
           timestamp: new Date(),
+          pendingActionId: res.pendingActionId || undefined,
         });
 
-        this.history.push({ role: 'user', content: text });
+        // The file stays attached through clarifications and the preview; once the
+        // action is confirmed or cancelled it has been used (or dropped).
+        if (isDecision) this.attachment = null;
+
+        this.history.push({ role: 'user', content: historyText });
         this.history.push({ role: 'assistant', content });
         if (this.history.length > 12) this.history = this.history.slice(-12);
 
@@ -149,6 +211,7 @@ export class AiAgentComponent implements AfterViewChecked {
   clearChat() {
     this.messages = [];
     this.history = [];
+    this.attachment = null;
   }
 
   private scrollToBottom() {

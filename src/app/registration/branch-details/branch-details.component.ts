@@ -1442,6 +1442,7 @@ export class BranchDetailsComponent implements OnInit {
       // existing overtimeConfiguration/BranchOTHoursRule field below (UI: "OT
       // Eligibility (minutes)") - no separate field needed.
       allowLateArrivalAdjustment: initialValues?.allowLateArrivalAdjustment ?? true,
+      weekendHolidayPayMode: initialValues?.weekendHolidayPayMode === 'DayPlusOT' ? 'DayPlusOT' : 'OTOnly',
       // OT-hours bank (Feature 1) - a separate ALMS-only setting, seeded from its
       // own fetch (otBankValues) rather than initialValues (BranchOvertimeSetting).
       isOvertimeBankEnabled: otBankValues?.isEnabled ?? false,
@@ -1713,6 +1714,19 @@ export class BranchDetailsComponent implements OnInit {
               value: initialValues?.allowLateArrivalAdjustment ?? true,
               hint: 'On: OT = time worked minus shift duration (a late check-in eats into OT). Off: OT = actual checkout minus the shift\'s scheduled end time only, ignoring how late the employee arrived. The minimum-OT-to-qualify gate is "OT Eligibility (minutes)" above.',
               onChange: (val: any) => { this.manualOvertimeData.allowLateArrivalAdjustment = val; },
+            },
+            {
+              name: 'weekendHolidayPayMode',
+              label: 'Weekly Off / Holiday Work Paid As',
+              type: 'select',
+              colSpan: 2,
+              options: [
+                { label: 'All hours as OT (holiday rate)', value: 'OTOnly' },
+                { label: 'Day worked + all hours as OT', value: 'DayPlusOT' },
+              ],
+              value: initialValues?.weekendHolidayPayMode === 'DayPlusOT' ? 'DayPlusOT' : 'OTOnly',
+              hint: "Day worked + all hours as OT: working a weekly off or holiday pays one extra full day's salary PLUS every hour worked as OT at the Holiday rate - e.g. 10h = 1 day + 10h OT, 3h = 1 day + 3h OT. The day is added at attendance freeze without approval; the OT hours follow the usual Fixed / Dynamic approval. Not used when comp off banks weekly off / holiday work.",
+              onChange: (val: any) => { this.manualOvertimeData.weekendHolidayPayMode = val; },
             },
           ],
         },
@@ -2095,6 +2109,7 @@ export class BranchDetailsComponent implements OnInit {
       IsDynamicOTAllowed: !!data.isDynamicOTAllowed,
       IsFixedOTMultipleMode: !!data.isFixedOTMultipleMode,
       AllowLateArrivalAdjustment: !!data.allowLateArrivalAdjustment,
+      WeekendHolidayPayMode: data.weekendHolidayPayMode === 'DayPlusOT' ? 'DayPlusOT' : 'OTOnly',
     };
 
     const isUpdate = !!this.overtimeId;
@@ -2237,6 +2252,8 @@ export class BranchDetailsComponent implements OnInit {
         check('Fixed OT in Multiples', expected.IsFixedOTMultipleMode, saved.isFixedOTMultipleMode);
         check('Adjust OT for Late Arrival', expected.AllowLateArrivalAdjustment, saved.allowLateArrivalAdjustment);
         check('OT Eligibility (minutes)', expected.BranchOTHoursRule, saved.branchOTHoursRule);
+        // Only the Attendance service keeps this one (it applies it); the Salary service just pays the days.
+        if ('weekendHolidayPayMode' in saved) check('Weekly Off / Holiday Work Paid As', expected.WeekendHolidayPayMode, saved.weekendHolidayPayMode || 'OTOnly');
 
         if (mismatches.length > 0) {
           this.notificationService.showError(

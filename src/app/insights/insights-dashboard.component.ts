@@ -15,6 +15,8 @@ import {
   PerformanceSummary,
   ProgressMonthlyTrend,
   SalaryInsights,
+  AssemblyWage,
+  PayHeadBreakup,
   SalaryPeriod,
   TeamInsights,
   TrackerProject,
@@ -22,6 +24,8 @@ import {
 } from './insights.service';
 import { ThemeService } from '../shared/services/theme.service';
 import { GlobalSearchService } from '../shared/services/global-search.service';
+import { CompanySwitcherService } from '../shared/services/company-switcher.service';
+import { distinctUntilChanged, skip } from 'rxjs/operators';
 import { UtilityService } from '../shared/services/utility.service';
 import { hoursToHm, hrsMmToHm } from '../shared/utils/hours.util';
 
@@ -54,6 +58,7 @@ export interface InsightRow {
   gross: number;
   net: number;
   paidDays: number | null;
+  dailyWage: number | null;
   // attendance
   hasAttendance: boolean;
   daysWorked: number;
@@ -159,6 +164,11 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
   progressState: SourceState = 'loading';
 
   salary: SalaryInsights | null = null;
+  /** Assembly wage rows (cached; expansion state per assembly key). */
+  assemblyRows: (AssemblyWage & { key: string })[] = [];
+  assemblyOpen: Record<string, boolean> = {};
+  payHeadRows: PayHeadBreakup[] = [];
+  comparisonRows: { label: string; cur: string; prevLabel: string; prev: string; pct: number | null }[] = [];
   attendance: MonthlyAttendanceRow[] = [];
   teamInsights: TeamInsights | null = null;
   performance: PerformanceSummary[] = [];
@@ -204,6 +214,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
   // Header search term (the shell's one search box drives every screen).
   private searchText = '';
   private unsubscribeSearch?: () => void;
+  private scopeSub?: Subscription;
 
   constructor(
     private api: InsightsService,
@@ -211,6 +222,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     private router: Router,
     private cdr: ChangeDetectorRef,
     private globalSearch: GlobalSearchService,
+    private companySwitcher: CompanySwitcherService,
   ) {}
 
   ngOnInit(): void {
@@ -237,9 +249,27 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     this.selectedYear = String(now.getFullYear());
     this.buildYears();
 
+    this.reloadBranches();
+
+    // z160: a company / branch switch in the header re-scopes the dashboard (the API reads the
+    // scope headers; the page branch select follows the header branch when it is one of ours).
+    this.scopeSub = this.companySwitcher.active$
+      .pipe(
+        map((a) => `${a?.hrmsCompanyId || ''}|${a?.selectedBranchId || ''}`),
+        distinctUntilChanged(),
+        skip(1),
+      )
+      .subscribe(() => this.reloadBranches());
+  }
+
+  private reloadBranches(): void {
     this.api.getBranches().pipe(catchError(() => of([] as BranchOption[]))).subscribe((branches) => {
       // TC-053: only active branches in the dropdown
       this.branches = UtilityService.filterByStatus((branches || []) as any[]);
+      const headerBranch = (this.companySwitcher.active?.selectedBranchId || '').toLowerCase();
+      const match = headerBranch ? this.branches.find((b) => (b.id || '').toLowerCase() === headerBranch) : undefined;
+      if (match) this.selectedBranchId = match.id;
+      else if (this.selectedBranchId && !this.branches.some((b) => b.id === this.selectedBranchId)) this.selectedBranchId = '';
       this.loadPeriodsThenData();
     });
   }
@@ -248,6 +278,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     this.unsubscribeSearch?.();
     this.releaseNative?.();
     this.themeSub?.unsubscribe();
+    this.scopeSub?.unsubscribe();
     Object.values(this.charts).forEach((c) => c?.destroy());
   }
 
@@ -291,12 +322,16 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
         if (seq !== this.loadSeq) return;
         this.salary = res;
         this.currency = res?.currencySymbol || '₹';
+        this.computeComparison();
         this.salaryState = res?.allEmployees?.length ? 'ready' : 'empty';
         this.rebuild();
       },
       error: (err) => {
         if (seq !== this.loadSeq) return;
         this.salary = null;
+        this.comparisonRows = [];
+        this.assemblyRows = [];
+        this.payHeadRows = [];
         this.salaryState = err?.status === 403 ? 'denied' : 'error';
         this.rebuild();
       },
@@ -401,6 +436,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
       row.gross = s.paidGrossAmount || 0;
       row.net = s.paidNetAmount || 0;
       row.paidDays = s.paidDays;
+      row.dailyWage = s.dailyWage ?? null;
     }
 
     for (const a of this.attendance) {
@@ -777,7 +813,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
   exportCsv(): void {
     const headers = [
       'Employee Code', 'Employee Name', 'Department', 'Designation',
-      'Monthly CTC', 'Gross Paid', 'Net Paid', 'Paid Days',
+      'Monthly CTC', 'Gross Paid', 'Net Paid', 'Paid Days', 'Daily Wage',
       'Days Worked', 'Absent Days', 'Leave Days', 'Late Ins', 'Early Outs', 'Hours Worked (h:mm)', 'Overtime (h:mm)', 'Attendance %',
       'Tasks', 'Completed', 'Overdue', 'Task Completion %', 'On-time %', 'KPI %', 'Performance Score', 'Performance Band', 'Projects',
     ];
@@ -789,7 +825,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     for (const r of this.filtered) {
       lines.push([
         r.employeeCode, r.employeeName, r.departmentName, r.designationName,
-        r.hasSalary ? r.monthlyCtc : '', r.hasSalary ? r.gross : '', r.hasSalary ? r.net : '', r.paidDays ?? '',
+        r.hasSalary ? r.monthlyCtc : '', r.hasSalary ? r.gross : '', r.hasSalary ? r.net : '', r.paidDays ?? '', r.dailyWage ?? '',
         r.hasAttendance ? r.daysWorked : '', r.hasAttendance ? r.absentDays : '', r.hasAttendance ? r.leaveDays : '',
         r.hasAttendance ? r.lateIns : '', r.hasAttendance ? r.earlyOuts : '', r.hasAttendance ? hrsMmToHm(r.hoursWorked) : '',
         r.hasAttendance ? hoursToHm(r.overtimeHours) : '', r.attendancePct ?? '',
@@ -896,9 +932,9 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     this.draw('trend', this.trendCanvas, trend.length ? {
       type: 'line',
       data: {
-        labels: trend.map((t) => `${t.month.slice(0, 3)} ${String(t.salaryYear).slice(-2)}`),
+        labels: trend.map((t) => `${t.month.slice(0, 3)} ${String(t.salaryYear).slice(-2)}${t.isInProgress ? ` (to date ${t.daysElapsed ?? ''}/${t.daysInMonth ?? ''})` : ''}`),
         datasets: [
-          { label: 'Net paid', data: trend.map((t) => t.totalNet), borderColor: accent, backgroundColor: fill, fill: true, tension: 0.4, pointRadius: 3, yAxisID: 'y' },
+          { label: 'Net paid', data: trend.map((t) => t.totalNet), segment: { borderDash: (c: any) => (trend[c.p1DataIndex]?.isInProgress ? [4, 4] : undefined) }, borderColor: accent, backgroundColor: fill, fill: true, tension: 0.4, pointRadius: 3, yAxisID: 'y' },
           { label: 'Gross', data: trend.map((t) => t.totalGross), borderColor: accent2, borderDash: [6, 4], fill: false, tension: 0.4, pointRadius: 0, yAxisID: 'y' },
           ...(hasProgressTrend
             ? [{
@@ -1030,7 +1066,7 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
   private blankRow(key: string, id: string, name: string): InsightRow {
     return {
       key, employeeId: id || '', employeeCode: '', employeeName: name || '—', departmentName: '', designationName: '',
-      hasSalary: false, monthlyCtc: 0, gross: 0, net: 0, paidDays: null,
+      hasSalary: false, monthlyCtc: 0, gross: 0, net: 0, paidDays: null, dailyWage: null,
       hasAttendance: false, daysWorked: 0, absentDays: 0, leaveDays: 0, lateIns: 0, earlyOuts: 0, hoursWorked: 0, overtimeHours: 0, attendancePct: null,
       hasProgress: false, totalTasks: 0, completedTasks: 0, overdueTasks: 0, taskCompletionRate: null, onTimeRate: null, kpiRate: null, score: null, band: '',
       projects: [],
@@ -1105,7 +1141,43 @@ export class InsightsDashboardComponent implements OnInit, OnDestroy {
     return `${sign}${Math.round(n)}`;
   }
 
-  money(v: number): string {
+/** Yesterday vs today and last month vs this month, from the salary insights payload. */
+  private computeComparison(): void {
+    const rows: { label: string; cur: string; prevLabel: string; prev: string; pct: number | null }[] = [];
+    const s = this.salary;
+    const pct = (c: number, p: number) => (p ? ((c - p) / Math.abs(p)) * 100 : null);
+    if (s?.todayWageBill != null && s?.yesterdayWageBill != null) {
+      rows.push({ label: 'Today (est.)', cur: this.money(s.todayWageBill), prevLabel: 'Yesterday', prev: this.money(s.yesterdayWageBill), pct: pct(s.todayWageBill, s.yesterdayWageBill) });
+    }
+    if (s?.todayPresentCount != null && s?.yesterdayPresentCount != null) {
+      rows.push({ label: 'Present today', cur: String(s.todayPresentCount), prevLabel: 'Yesterday', prev: String(s.yesterdayPresentCount), pct: pct(s.todayPresentCount, s.yesterdayPresentCount) });
+    }
+    const trend = s?.monthlyTrend || [];
+    const cur = trend.find((t) => t.isInProgress);
+    const done = trend.filter((t) => !t.isInProgress);
+    const last = done[done.length - 1];
+    if (cur && last) {
+      const el = cur.daysElapsed || 0, dim = cur.daysInMonth || 30;
+      const same = last.totalGross * Math.min(1, el / dim);
+      rows.push({ label: 'This month to date', cur: this.money(cur.totalGross), prevLabel: `${last.month} same days`, prev: this.money(same), pct: pct(cur.totalGross, same) });
+      if (el > 0) {
+        const proj = (cur.totalGross / el) * dim;
+        rows.push({ label: 'This month projected', cur: this.money(proj), prevLabel: `${last.month} total`, prev: this.money(last.totalGross), pct: pct(proj, last.totalGross) });
+      }
+    } else if (done.length >= 2) {
+      const a = done[done.length - 1], b = done[done.length - 2];
+      rows.push({ label: a.month, cur: this.money(a.totalGross), prevLabel: b.month, prev: this.money(b.totalGross), pct: pct(a.totalGross, b.totalGross) });
+    }
+    this.comparisonRows = rows;
+    this.assemblyRows = (s?.assemblyWages || []).map((a, i) => ({ ...a, key: a.assemblyId || 'na-' + i, payHeads: a.payHeads || [], daily: a.daily || [] }));
+    this.payHeadRows = (s?.payHeadBreakup || []).filter((p) => p.amount);
+  }
+
+  toggleAssembly(key: string): void {
+    this.assemblyOpen = { ...this.assemblyOpen, [key]: !this.assemblyOpen[key] };
+  }
+
+    money(v: number): string {
     const n = Math.round(v || 0);
     return `${n < 0 ? '-' : ''}${this.currency}${Math.abs(n).toLocaleString('en-IN')}`;
   }

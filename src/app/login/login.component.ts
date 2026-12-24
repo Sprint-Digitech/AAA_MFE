@@ -107,6 +107,7 @@ export class LoginComponent implements OnInit {
     // 2FA state
     requiresTwoFactor = false;
     twoFactorEmail = '';
+    twoFactorChallengeToken = '';
     otpCode = '';
     verifyingOtp = false;
     /** Drives the orbit code animation (success comes from authStage === 3). */
@@ -401,9 +402,15 @@ export class LoginComponent implements OnInit {
             this.loading = false;
             this.requiresTwoFactor = true;
             this.twoFactorEmail = this.loginForm.value.email;
+            this.twoFactorChallengeToken = loginResponse?.twoFactorChallengeToken || '';
             this.notificationService.showSuccess('A verification code has been sent to your email.');
             return;
         }
+
+        const loginPolicy = this.accountService.getAlternateViewPolicy();
+        const isAlternateMode = !!(loginResponse?.isAlternateMode || loginResponse?.IsAlternateMode
+            || loginResponse?.employee?.isAlternateMode || loginResponse?.employee?.IsAlternateMode
+            || loginPolicy.isAlternateMode);
 
         const email = loginResponse?.employee?.email;
         const tenantSchema = loginResponse?.employee?.tenantSchema;
@@ -416,6 +423,9 @@ export class LoginComponent implements OnInit {
             menus: (svcType !== 'WMS_USER' && tenantSchema)
                 ? this.accountService.getMenusForUser(email, tenantSchema).pipe(first())
                 : of([]),
+            alternateProfile: isAlternateMode
+                ? this.http.get<any>(`${environment.urlAddress}/api/AlternateLoginProfile/Me`).pipe(first(), catchError(() => of(null)))
+                : of(null),
             wmsPermissions: (svcType === 'WMS_USER' || svcType === 'BOTH') && tenantSchema
                 ? this.accountService.getWmsPermissions(email, tenantSchema).pipe(first())
                 : of(null),
@@ -427,6 +437,7 @@ export class LoginComponent implements OnInit {
                 : of([]),
         }).subscribe({
             next: (results) => {
+                    const alternateProfile = results.alternateProfile || this.accountService.getAlternateViewPolicy().profile;
                 const userDetail = results.employeeLoginDetail;
                 if (userDetail !== undefined) {
                     console.log('--- USER DETAIL RECEIVED FROM SERVER:', userDetail);
@@ -472,7 +483,11 @@ export class LoginComponent implements OnInit {
                     const employeeId = userDetail.employeId ?? userDetail.employeeId ?? userDetail.EmployeeId ?? null;
                     const serviceType = (userDetail.serviceType || loginResponse?.employee?.serviceType || 'HRMS_USER').toUpperCase();
                     const isWmsOnly = serviceType === 'WMS_USER';
-                    const processedMenus = isWmsOnly ? [] : this.processMenus(results.menus ?? []);
+                    const menuRows = results.menus ?? [];
+                    const selectedMenuRows = this.accountService.filterMenusForAlternate(
+                        menuRows, isAlternateMode, alternateProfile
+                    );
+                    const processedMenus = isWmsOnly ? [] : this.processMenus(selectedMenuRows);
 
                     const finalUser = {
                         ...userDetail,
@@ -483,6 +498,8 @@ export class LoginComponent implements OnInit {
                         companyBranchId: branchId,
                         branchName: branchName,
                         employeId: employeeId,
+                        isAlternateMode,
+                        alternateProfile,
                     };
 
                     console.log('--- FINAL PROCESSED USER:', finalUser);
@@ -576,7 +593,7 @@ export class LoginComponent implements OnInit {
 
         this.http.post<any>(
             `${this.accountService.environment.urlAddress}/api/Account/VerifyTwoFactor`,
-            { email: this.twoFactorEmail, code: this.otpCode.trim() }
+            { email: this.twoFactorEmail, code: this.otpCode.trim(), twoFactorChallengeToken: this.twoFactorChallengeToken }
         ).pipe(first()).subscribe({
             next: (loginResponse) => {
                 const email = loginResponse?.employee?.email;
@@ -594,6 +611,11 @@ export class LoginComponent implements OnInit {
                     sessionStorage.setItem('tenantSchema', tenantSchema);
                 }
 
+                const loginPolicy = this.accountService.getAlternateViewPolicy();
+                const isAlternateMode = !!(loginResponse?.isAlternateMode || loginResponse?.IsAlternateMode
+                    || loginResponse?.employee?.isAlternateMode || loginResponse?.employee?.IsAlternateMode
+                    || loginPolicy.isAlternateMode);
+
                 forkJoin({
                     employeeLoginDetail: tenantSchema
                         ? this.accountService.getEmployeeLoginDetail(email, tenantSchema).pipe(first())
@@ -601,6 +623,9 @@ export class LoginComponent implements OnInit {
                     menus: (svcType !== 'WMS_USER' && tenantSchema)
                         ? this.accountService.getMenusForUser(email, tenantSchema).pipe(first())
                         : of([]),
+                    alternateProfile: isAlternateMode
+                        ? this.http.get<any>(`${environment.urlAddress}/api/AlternateLoginProfile/Me`).pipe(first(), catchError(() => of(null)))
+                        : of(null),
                     wmsPermissions: of(null),
                     companyInfo: tenantSchema
                         ? this.accountService.getCompanyInfoForTenant(tenantSchema).pipe(first(), catchError(() => of(null)))
@@ -610,11 +635,16 @@ export class LoginComponent implements OnInit {
                         : of([]),
                 }).subscribe({
                     next: (results) => {
+                        const alternateProfile = results.alternateProfile || this.accountService.getAlternateViewPolicy().profile;
                         const userDetail = results.employeeLoginDetail;
                         if (userDetail) {
-                            const processedMenus = this.processMenus(results.menus ?? []);
+                            const menuRows = results.menus ?? [];
+                            const selectedMenuRows = this.accountService.filterMenusForAlternate(
+                                menuRows, isAlternateMode, alternateProfile
+                            );
+                            const processedMenus = this.processMenus(selectedMenuRows);
                             sessionStorage.setItem('menus', JSON.stringify(processedMenus));
-                            const userToStore = { ...userDetail, token, tenantSchema };
+                            const userToStore = { ...userDetail, token, tenantSchema, isAlternateMode, alternateProfile };
                             sessionStorage.setItem('user', JSON.stringify(userToStore));
                             this.accountService.setUser(userToStore);
                             this.accountService.setMenuData(processedMenus);

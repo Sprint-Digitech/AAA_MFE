@@ -61,13 +61,38 @@
           </p>
         </div>
 
+        <!-- Confirm / Cancel for a previewed write -->
+        <div class="action-buttons" *ngIf="!msg.loading && msg.pendingActionId">
+          <button class="confirm-btn" (click)="respondToAction(msg, true)" [disabled]="isLoading">
+            <mat-icon>check</mat-icon> Confirm
+          </button>
+          <button class="cancel-btn" (click)="respondToAction(msg, false)" [disabled]="isLoading">
+            <mat-icon>close</mat-icon> Cancel
+          </button>
+        </div>
+
       </div>
     </div>
     <div #messagesEnd></div>
   </div>
 
+  <!-- Attached file (kept until the action runs or is cancelled) -->
+  <div class="attachment-chip" *ngIf="attachment">
+    <mat-icon>attach_file</mat-icon>
+    <span class="attachment-name" [title]="attachment.fileName">{{ attachment.fileName }}</span>
+    <button class="remove-attachment" (click)="removeAttachment()" [disabled]="isLoading" title="Remove file">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
   <!-- Input Area -->
   <div class="agent-input-area">
+    <input #filePicker type="file" hidden
+      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+      (change)="onFileSelected($event)" />
+    <button class="attach-btn" (click)="filePicker.click()" [disabled]="isLoading" title="File attach karein (max 5 MB)">
+      <mat-icon>attach_file</mat-icon>
+    </button>
     <textarea
       [(ngModel)]="userInput"
       (keydown)="onKeydown($event)"

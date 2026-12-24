@@ -1,0 +1,176 @@
+<div class="pa-page">
+  <div class="pa-head">
+    <h2>Approvals</h2>
+    <button class="pa-btn ghost" (click)="load()" [disabled]="loading" matTooltip="Refresh">
+      <mat-icon>refresh</mat-icon>
+    </button>
+  </div>
+  <p class="pa-sub" *ngIf="isApprover">
+    Changes made by HR and admins wait here until you approve them. Tick several to approve or reject them together.
+  </p>
+  <p class="pa-sub" *ngIf="!isApprover">
+    Changes you made that are waiting for the MD / heads to approve them.
+  </p>
+
+  <div class="pa-tabs">
+    <button *ngFor="let t of tabs" [class.on]="tab === t" (click)="setTab(t)">{{ t }}</button>
+  </div>
+
+  <div class="pa-settings" *ngIf="isApprover && tab === 'Blocked'">
+    <mat-icon>block</mat-icon>
+    <span>The same request (same type, employee and date / time) may be sent</span>
+    <input type="number" min="1" max="10" [(ngModel)]="maxAttempts" class="pa-num" />
+    <span>time(s). If it is rejected that many times it is blocked until someone unblocks it here.</span>
+    <button class="pa-btn ok" (click)="saveMaxAttempts()" [disabled]="savingMax || maxAttempts === maxAttemptsSaved">Save</button>
+  </div>
+
+  <div class="pa-toolbar">
+    <div class="pa-chips" *ngIf="types.length > 1">
+      <button [class.on]="!type" (click)="type = ''; applyFilter()">All types</button>
+      <button *ngFor="let t of types" [class.on]="type === t" (click)="setType(t)">{{ t }}</button>
+    </div>
+    <input class="pa-search" placeholder="Search employee, type, made by…" [(ngModel)]="search" (ngModelChange)="applyFilter()" />
+  </div>
+
+  <div class="pa-warn" *ngIf="failedSources.length">
+    Could not load requests from: {{ failedSources.join(', ') }}
+  </div>
+
+  <div class="pa-bulk" *ngIf="isApprover && tab !== 'Blocked' && actionableCount > 0">
+    <label class="pa-check">
+      <input type="checkbox" [checked]="allSelected" (change)="toggleAll()" [disabled]="bulkBusy" />
+      Select all ({{ actionableCount }})
+    </label>
+    <span class="pa-bulk-n" *ngIf="selected.size">{{ selected.size }} selected</span>
+    <button class="pa-btn ok" [disabled]="!selected.size || bulkBusy" (click)="approveSelected()">
+      <mat-icon>done_all</mat-icon> Approve selected
+    </button>
+    <button class="pa-btn no" [disabled]="!selected.size || bulkBusy" (click)="rejectSelected()">
+      <mat-icon>close</mat-icon> Reject selected
+    </button>
+    <span class="pa-bulk-n" *ngIf="bulkBusy">Working…</span>
+  </div>
+
+  <div class="pa-empty" *ngIf="loading">Loading…</div>
+
+  <!-- Requests -->
+  <ng-container *ngIf="!loading && tab !== 'Blocked'">
+    <div class="pa-empty" *ngIf="!filtered.length">Nothing here.</div>
+    <div class="pa-cards">
+      <div class="pa-card" *ngFor="let r of filtered; trackBy: trackRow" [class.sel]="selected.has(r.key)" [class.failed]="r.c.status === 'Failed'">
+        <div class="pa-card-top">
+          <input type="checkbox" *ngIf="r.actionable" [checked]="selected.has(r.key)" (change)="toggle(r)" [disabled]="bulkBusy" />
+          <span class="pa-type">{{ r.type }}</span>
+          <span class="pa-status" [ngClass]="'st-' + (r.c.status || '').toLowerCase()">{{ statusLabel(r.c) }}</span>
+          <span class="pa-src">{{ r.c.source }}</span>
+          <span class="pa-spacer"></span>
+          <ng-container *ngIf="r.actionable">
+            <button class="pa-btn ok" (click)="approve(r)" [disabled]="busyKey === r.key || bulkBusy">
+              {{ r.c.status === 'Failed' ? 'Retry' : 'Approve' }}
+            </button>
+            <button class="pa-btn no" (click)="openReject([r])" [disabled]="busyKey === r.key || bulkBusy">Reject</button>
+          </ng-container>
+          <button class="pa-btn ghost" *ngIf="!isApprover && (r.c.status === 'Pending' || r.c.status === 'Failed')"
+                  (click)="cancel(r)" [disabled]="busyKey === r.key">Cancel</button>
+        </div>
+
+        <ng-container *ngTemplateOutlet="detailBody; context: { $implicit: r }"></ng-container>
+        <div class="pa-fields" *ngIf="!r.fields.length && !r.employees && !r.table.length && !r.compare.length">
+          <div>{{ r.c.summary }}<span *ngIf="r.c.employeeCount"> · {{ r.c.employeeCount }} employee(s)</span></div>
+        </div>
+
+        <div class="pa-reason err" *ngIf="r.error">{{ r.error }}</div>
+        <div class="pa-reason" *ngIf="r.c.reason && r.c.status === 'Rejected'"><b>Reason:</b> {{ r.c.reason }}</div>
+
+        <div class="pa-by">
+          Made by {{ r.c.makerEmail || '—' }} · {{ when(r.c.createdUtc) | date: 'dd MMM yyyy, h:mm a' }}
+          <ng-container *ngIf="r.c.approverEmail && r.c.decidedUtc">
+            · {{ r.c.status === 'Rejected' ? 'Rejected' : r.c.status === 'Cancelled' ? 'Cancelled' : 'Decided' }} by {{ r.c.approverEmail }}
+            · {{ when(r.c.decidedUtc) | date: 'dd MMM yyyy, h:mm a' }}
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- Blocked -->
+  <ng-container *ngIf="!loading && tab === 'Blocked'">
+    <div class="pa-empty" *ngIf="!blockedFiltered.length">No blocked requests.</div>
+    <div class="pa-cards">
+      <div class="pa-card" *ngFor="let r of blockedFiltered; trackBy: trackBlocked">
+        <div class="pa-card-top">
+          <span class="pa-type">{{ r.type }}</span>
+          <span class="pa-status st-rejected">Rejected {{ r.b.rejected }}×</span>
+          <span class="pa-src">{{ r.b.source }}</span>
+          <span class="pa-spacer"></span>
+          <button class="pa-btn ok" (click)="unblock(r)" [disabled]="busyKey === r.key">Unblock</button>
+        </div>
+        <ng-container *ngTemplateOutlet="detailBody; context: { $implicit: r }"></ng-container>
+        <div class="pa-reason" *ngIf="r.b.lastReason"><b>Last reason:</b> {{ r.b.lastReason }}</div>
+        <div class="pa-by">
+          Made by {{ r.b.makerEmail || '—' }} · last rejected {{ when(r.b.lastRejectedUtc) | date: 'dd MMM yyyy, h:mm a' }}
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>
+
+<!-- Reject reason -->
+<div class="pa-overlay top" *ngIf="rejecting" (click)="rejecting = null">
+  <div class="pa-dialog narrow" (click)="$event.stopPropagation()">
+    <div class="pa-dialog-head">
+      <h3>Reject {{ rejecting.length === 1 ? rejecting[0].type : rejecting.length + ' requests' }}</h3>
+    </div>
+    <div class="pa-body-label">Reason (the person who made the change will see it)</div>
+    <textarea class="pa-reason-input" rows="3" [(ngModel)]="rejectReason" placeholder="Why is this being rejected?"></textarea>
+    <div class="pa-dialog-foot">
+      <button class="pa-btn ghost" (click)="rejecting = null">Back</button>
+      <button class="pa-btn no" (click)="confirmReject()">Reject</button>
+    </div>
+  </div>
+</div>
+
+<!-- z137: request details with current → requested values; changed values are highlighted. -->
+<ng-template #detailBody let-r>
+  <div class="pa-fields" *ngIf="r.fields.length || r.employees">
+    <div *ngIf="r.employees"><b>Employee{{ r.employees.includes(',') ? 's' : '' }}:</b> {{ r.employees }}</div>
+    <div *ngFor="let f of r.fields" [class.pa-chg]="f.changed">
+      <b>{{ f.label }}:</b>
+      <ng-container *ngIf="f.changed; else plainField">
+        <span class="pa-old">{{ f.before || '—' }}</span><span class="pa-arrow">→</span><span class="pa-new">{{ f.value || '—' }}</span>
+      </ng-container>
+      <ng-template #plainField>{{ f.value || f.before }}</ng-template>
+    </div>
+  </div>
+  <div class="pa-note" *ngIf="r.beforeFrom && r.fields.length">Changed values show current → requested.</div>
+
+  <div class="pa-mini-wrap" *ngIf="r.table.length">
+    <table class="pa-mini">
+      <thead><tr><th *ngFor="let h of r.cols">{{ h }}</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let row of r.table">
+          <td *ngFor="let c of row" [class.pa-chg]="c.changed">
+            <ng-container *ngIf="c.changed; else plainCell">
+              <span class="pa-old">{{ c.before || '—' }}</span><span class="pa-arrow">→</span><span class="pa-new">{{ c.v || '—' }}</span>
+            </ng-container>
+            <ng-template #plainCell>{{ c.v }}</ng-template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pa-mini-wrap" *ngFor="let cmp of r.compare">
+    <div class="pa-cmp-title">{{ cmp.title }}</div>
+    <table class="pa-mini pa-cmp">
+      <thead><tr><th>Item</th><th>Current</th><th>Requested</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let i of cmp.items" [class.pa-chg]="i.changed">
+          <td>{{ i.label }}</td>
+          <td [class.pa-old]="i.changed">{{ i.before }}</td>
+          <td [class.pa-new]="i.changed">{{ i.after }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</ng-template>

@@ -21,6 +21,26 @@ export interface SalaryEmployeeRow {
   paidNetAmount: number;
   paidDays: number | null;
   joiningDate: string | null;
+  dailyWage?: number | null;
+}
+
+export interface AssemblyWage {
+  assemblyId: string | null;
+  assemblyName: string;
+  employeeCount: number;
+  days: number;
+  totalWage: number;
+  payHeads: { payHeadName: string; payHeadType: string; amount: number }[];
+  daily: { date: string; days: number; amount: number }[];
+}
+
+export interface PayHeadBreakup {
+  payHeadId: string;
+  payHeadName: string;
+  payHeadType: string;
+  amount: number;
+  employeeCount: number;
+  isLoanRecovery?: boolean;
 }
 
 export interface SalaryMonthlyTrend {
@@ -30,6 +50,10 @@ export interface SalaryMonthlyTrend {
   totalNet: number;
   totalDeductions: number;
   employeeCount: number;
+  isInProgress?: boolean;
+  processedCount?: number;
+  daysElapsed?: number;
+  daysInMonth?: number;
 }
 
 export interface SalaryInsights {
@@ -49,6 +73,13 @@ export interface SalaryInsights {
   monthlyTrend: SalaryMonthlyTrend[];
   tdsInsights?: { totalTaxThisMonth: number };
   currencySymbol: string | null;
+  todayWageBill?: number | null;
+  yesterdayWageBill?: number | null;
+  todayPresentCount?: number | null;
+  yesterdayPresentCount?: number | null;
+  comparisonHeadcount?: number | null;
+  assemblyWages?: AssemblyWage[];
+  payHeadBreakup?: PayHeadBreakup[];
 }
 
 /* ── Attendance (ALMS) ───────────────────────────────────────────────── */

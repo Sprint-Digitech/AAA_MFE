@@ -278,6 +278,8 @@ export class RegisterFormComponent implements OnInit, AfterViewInit, OnDestroy {
   // Subscription management
   private destroy$ = new Subject<void>();
   private registrationSubscription?: Subscription;
+  /** z39: from the Register response; lets the company step call HRMSAuthZ before the user can log in. */
+  private registrationToken: string | null = null;
 
   constructor(
     private _formBuilder: FormBuilder,
@@ -871,9 +873,9 @@ export class RegisterFormComponent implements OnInit, AfterViewInit, OnDestroy {
       status: 1,
     };
 
-    const headers = new HttpHeaders({
-      'x-tenant-schema': 'dbo',
-    });
+    const headerMap: { [key: string]: string } = { 'x-tenant-schema': 'dbo' };
+    if (this.registrationToken) headerMap['X-Registration-Token'] = this.registrationToken;
+    const headers = new HttpHeaders(headerMap);
 
     // For critical operations like company registration, don't use takeUntil
     // This ensures the request completes even if component is destroyed
@@ -909,6 +911,8 @@ export class RegisterFormComponent implements OnInit, AfterViewInit, OnDestroy {
             errorMessage = error.error.Error.Message;
           } else if (error.error?.Message) {
             errorMessage = error.error.Message;
+          } else if (typeof error.error?.message === 'string') {
+            errorMessage = error.error.message;
           } else if (error.error instanceof ErrorEvent) {
             errorMessage = `Error: ${error.error.message}`;
           } else {
@@ -1085,7 +1089,8 @@ export class RegisterFormComponent implements OnInit, AfterViewInit, OnDestroy {
         )
         .subscribe({
           next: (response: any) => {
-            console.log('Registration successful:', response);
+            console.log('Registration successful:', response?.isSuccessfulRegistration);
+            this.registrationToken = response?.registrationToken ?? response?.RegistrationToken ?? null;
             try {
               const companyName = this.accountFormGroup.value.companyName;
               this.isCompleted = true;
